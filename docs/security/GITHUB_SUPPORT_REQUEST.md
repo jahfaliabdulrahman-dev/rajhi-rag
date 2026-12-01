@@ -39,6 +39,8 @@ An earlier external audit, by a different method, likewise found at least **9** 
 published figures. A plain `git clone` (branches only) is already clean, so the exposure is
 limited to anyone who explicitly fetches the pull-request refs.
 
+**Update (2026-12-01):** a further rewrite on 2026-12-01 replaced one test file in nine commits of `main`. `refs/pull/129/head` still points at the pre-rewrite commit `518ef2f21df95f96f0f6d651482f0a2f287278c4`. A mirror clone taken that day showed **121** `refs/pull/*` refs; the branches are clean.
+
 **Request:** please purge or expire the repository's `refs/pull/*` refs, or run a garbage
 collection that makes the pre-rewrite commits unretrievable, and confirm when it is done.
 
