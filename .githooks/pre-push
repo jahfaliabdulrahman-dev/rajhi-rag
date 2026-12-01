@@ -38,7 +38,13 @@ else
   printf '%s\n' "$REFS" | "$PY" tools/amount_guard.py --pre-push || exit 1
 fi
 
-if "$PY" -c "import pyflakes" 2>/dev/null; then
+# **دفعٌ لا يُنشر كودًا لا يُفحص كودُه (2026-12-01):** حذفُ فرعٍ أو stdin فارغ = لا سطرَ مرجعٍ محلّيُّه
+# غيرُ أصفار ⇒ لا شيءَ يُنشر ⇒ static_gate يتخطّى **معلَنًا**. وقعت: حذفُ فرعٍ مُنع بملفٍّ محلّيٍّ لا يُنشر،
+# وهو الحافزُ نفسُه على `--no-verify` الذي يُسقط حارسَي الأمن أعلاه. والحارسان أعلاه يعملان على كلّ دفعٍ كما هما.
+PUBLISHES=$(printf '%s\n' "$REFS" | awk 'NF >= 4 && $2 !~ /^0+$/ {print "yes"; exit}')
+if [ -z "$PUBLISHES" ]; then
+  echo "· static_gate تخطّى: هذا الدفعُ لا ينشر التزامًا (حذفُ فرعٍ أو لا مراجع) — لا كودَ يُفحص."
+elif "$PY" -c "import pyflakes" 2>/dev/null; then
   "$PY" tools/static_gate.py || exit 1
 else
   echo "⚠ static_gate تخطّى: لا pyflakes في $PY — أداةُ تطويرٍ غائبةٌ لا تُسقِط حرّاسَ الأمن."

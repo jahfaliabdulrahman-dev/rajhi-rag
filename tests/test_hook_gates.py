@@ -150,3 +150,24 @@ def test_a_real_tag_push_passes_through_the_hook(tmp_path):
     r = subprocess.run(["git", "push", "origin", "v1"], cwd=str(repo), capture_output=True, text=True)
     assert r.returncode == 0, f"دفعُ وسمٍ رُفض بلا سبب: {r.stderr[-300:]}"
     assert "تذكيرُ الدفع" in r.stdout + r.stderr
+
+
+def test_a_push_that_publishes_no_commit_does_not_run_the_static_gate(tmp_path):
+    """2026-12-01: a branch deletion was refused by static_gate over a local file that no
+    push publishes. A deletion (or no refs) publishes no code ⇒ the gate is skipped,
+    **said aloud**; a push that publishes a commit still runs it and still blocks."""
+    probe = subprocess.run(["python3", "-c", "import pyflakes"], capture_output=True)
+    if probe.returncode != 0:
+        pytest.skip("the hook's interpreter has no pyflakes ⇒ it skips static_gate anyway")
+    repo = _pre_push_sandbox(tmp_path)
+    (repo / "tools" / "static_gate.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+    hook = [str(repo / ".githooks" / "pre-push"), "origin", "git@example.invalid:x/y.git"]
+
+    for stdin in (f"(delete) {_Z} refs/heads/old {_A}", ""):
+        r = subprocess.run(hook, cwd=str(repo), input=stdin, capture_output=True, text=True)
+        assert r.returncode == 0, f"a push with nothing to publish was blocked: {r.stdout[-300:]}"
+        assert "static_gate تخطّى" in r.stdout, "the skip is declared, not silent"
+
+    r = subprocess.run(hook, cwd=str(repo), input=f"refs/heads/main {_A} refs/heads/main {_Z}",
+                       capture_output=True, text=True)
+    assert r.returncode == 1, "a push that publishes a commit still runs the gate"

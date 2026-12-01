@@ -46,6 +46,13 @@ DESIGN RULES
      directory is where a CI helper script would live (`.github/`), and a gate
      that cannot see a future script is a gate with a habit of leaking. A gate
      that must be updated whenever a directory is added leaks too.
+  6. INSIDE A GIT WORK TREE, THE TREE IS WHAT GIT TRACKS (2026-12-01): the files
+     come from `git ls-files` (the index), not from the disk. The gate guards what
+     a push publishes; an untracked scratch folder in a local checkout is never
+     published, yet it blocked every push from that checkout — a branch deletion
+     included — which is the very incentive to reach for `--no-verify`. A new
+     script is scanned the moment it is `git add`ed, i.e. before any commit can
+     carry it. Outside a work tree (a throwaway dir, a test) the disk walk stays.
 
 CI installs the engine pinned (`pyflakes==3.4.0`) so the verdict cannot drift
 with a version bump; it stays a dev tool and is intentionally not a runtime
@@ -59,6 +66,7 @@ from __future__ import annotations
 
 import io
 import re
+import subprocess
 import sys
 import tokenize
 from pathlib import Path
@@ -130,10 +138,33 @@ class _Collector(flake_reporter.Reporter):
         self.fatal.append((filename, 0, f"unexpected error: {msg}"))
 
 
+def _tracked_python_files(root: Path) -> list[Path] | None:
+    """`*.py` that git tracks under `root` (the index), or None outside a work tree.
+
+    The index, not HEAD: a file that is `git add`ed is scanned before it can be
+    committed. A tracked file deleted from the disk is not there to read — skipped.
+    """
+    probe = subprocess.run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+                           capture_output=True, text=True)
+    if probe.returncode != 0 or probe.stdout.strip() != "true":
+        return None
+    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--", "*.py"],
+                            capture_output=True, text=True)
+    if listed.returncode != 0:      # a work tree git cannot list must not look clean
+        raise SystemExit(f"[static-gate] BLOCK — git ls-files failed in {root}: "
+                         f"{listed.stderr.strip()}")
+    return [root / name for name in listed.stdout.split("\0")
+            if name and (root / name).is_file()]
+
+
 def python_files(root: Path) -> list[Path]:
-    """Every `*.py` under `root`, skipping build/venv dirs. Deterministic order."""
+    """Every `*.py` under `root`, skipping build/venv dirs. Deterministic order.
+
+    Inside a git work tree, only the files git tracks (rule 6)."""
+    tracked = _tracked_python_files(root)
+    candidates = tracked if tracked is not None else root.rglob("*.py")
     found = []
-    for path in sorted(root.rglob("*.py")):
+    for path in sorted(candidates):
         parts = path.relative_to(root).parts[:-1]      # the directories only
         if any(part in SKIP_DIRS for part in parts):
             continue

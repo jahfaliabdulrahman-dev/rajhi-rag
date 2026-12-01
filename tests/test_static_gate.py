@@ -132,3 +132,28 @@ def test_hidden_and_venv_dirs_are_skipped(tmp_path):
     done = run_gate(tmp_path)
     assert done.returncode == 0, done.stdout
     assert "files: 1" in done.stdout
+
+
+def _git(*args: str, cwd: Path) -> None:
+    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True, text=True)
+
+
+def test_inside_a_work_tree_only_what_git_tracks_is_scanned(tmp_path):
+    """2026-12-01: an untracked scratch folder in the owner's checkout blocked every push
+    from it — a branch deletion included — though a push never publishes it. The gate
+    guards what git would publish: untracked is not read; the moment it is `git add`ed
+    (before any commit can carry it) it is."""
+    _git("init", "-q", cwd=tmp_path)
+    (tmp_path / "kept.py").write_text("x = 1\n", encoding="utf-8")
+    _git("add", "kept.py", cwd=tmp_path)
+    (tmp_path / "scratch").mkdir()
+    (tmp_path / "scratch" / "recon.py").write_text("import os\n", encoding="utf-8")
+
+    done = run_gate(tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "files: 1 " in done.stdout, "only the tracked file is read"
+
+    _git("add", "scratch/recon.py", cwd=tmp_path)          # staged = on its way to a commit
+    done = run_gate(tmp_path)
+    assert done.returncode == 1, "a staged file is scanned before it can be committed"
+    assert "recon.py:1" in done.stdout
