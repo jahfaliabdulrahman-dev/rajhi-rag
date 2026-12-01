@@ -2,7 +2,7 @@
 
 من المسح الضوئي إلى الجواب الموثّق: يقرأ التطبيق **كشوف حساب مصرف الراجحي الممسوحة ضوئياً** (PDF بلا طبقة نصية)، يتحقق من كل رقم، ثم يجيب عن أسئلتك بالعربية — مع دليل تتبّعي لكل جواب.
 
-**جرّبه:** [صفحةُ القصّة](https://jahfaliabdulrahman-dev.github.io/rajhi-rag/) · [التطبيق على Hugging Face](https://huggingface.co/spaces/jahfaliabdulrahman-dev/arabic-statement-reader) (يُفتح للعموم بعد بروفة CP1).
+**جرّبه:** [صفحةُ القصّة](https://jahfaliabdulrahman-dev.github.io/statement-auditor/) · [التطبيق على Hugging Face](https://huggingface.co/spaces/jahfaliabdulrahman-dev/arabic-statement-reader) (يُفتح للعموم بعد بروفة CP1).
 
 **لمن هذا؟** صفحة واحدة تشرح لمن بُني هذا ولمن لم يُبنَ، وما لا أعد به: [`docs/WHO_IS_THIS_FOR.md`](docs/WHO_IS_THIS_FOR.md).
 
@@ -48,8 +48,8 @@ python3 tools/to_pdf.py --md docs/WHO_IS_THIS_FOR.md --out who-is-this-for-ar.pd
 **ما يلزم:** Python 3.11 أو 3.12 · Poppler لتحويل صفحات PDF إلى صور (`brew install poppler` على macOS، `sudo apt install poppler-utils` على Linux) · مفتاح [OpenRouter](https://openrouter.ai) للقراءة والإجابة. وأول سؤال ينزّل نموذج التضمين (نحو 465MB، مقيس) مرة واحدة.
 
 ```bash
-git clone https://github.com/jahfaliabdulrahman-dev/rajhi-rag.git
-cd rajhi-rag
+git clone https://github.com/jahfaliabdulrahman-dev/statement-auditor.git
+cd statement-auditor
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt     # نحو خمس دقائق على نسخة نظيفة
 python app.py                       # واجهة Gradio عربية على http://127.0.0.1:7860

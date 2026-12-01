@@ -26,7 +26,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "https://github.com/jahfaliabdulrahman-dev/rajhi-rag"
+URL = "https://github.com/jahfaliabdulrahman-dev/statement-auditor"
 # **معرّفاتُ ما قبل التنقية تُقرأ من ملفٍّ غيرِ مُتتبَّع** (مراجعة ٥٣ — إسقاطٌ أمنيّ):
 # كتابتُها هنا كانت تنشر **رابطاً موسوماً** إلى ما لم يُطهَّر («أوّلُ من أدخل قائمة المبالغ») في مستودعٍ
 # عامّ ⇒ من قرأ الملفَّ عرف **أيّ التزامٍ** يفتح البيانات. والوصفُ يبقى في `data/security/` المُهمَل.

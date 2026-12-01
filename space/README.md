@@ -25,6 +25,6 @@ preload_from_hub:
 - **«جرّب الآن»:** كشفٌ اصطناعيٌّ مقروءٌ مسبقًا، بلا مفتاحٍ وبلا كلفة.
 - **«اقرأ كشفك»:** بمفتاح OpenRouter الخاصّ بك وحده. وما يُحفظ ومتى يُحذف مكتوبٌ في «قاعدة الخصوصية» داخل التطبيق.
 
-الكود: [github.com/jahfaliabdulrahman-dev/rajhi-rag](https://github.com/jahfaliabdulrahman-dev/rajhi-rag)
+الكود: [github.com/jahfaliabdulrahman-dev/statement-auditor](https://github.com/jahfaliabdulrahman-dev/statement-auditor)
 
 </div>
