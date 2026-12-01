@@ -1,5 +1,5 @@
 ---
-title: AI Bank Statement Auditor
+title: Bayyino
 emoji: 🧾
 colorFrom: yellow
 colorTo: gray
@@ -15,7 +15,7 @@ preload_from_hub:
 
 <div dir="rtl">
 
-# AI Bank Statement Auditor
+# Bayyino · بيّنو
 
 مُدقّق كشوف الحساب الممسوحة ضوئيًّا.
 

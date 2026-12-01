@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 MEASURED = ROOT / "docs" / "measurements"
 SPACE_URL = "https://huggingface.co/spaces/jahfaliabdulrahman-dev/arabic-statement-reader"
-OFFICIAL_NAME = "AI Bank Statement Auditor"
+OFFICIAL_NAME = "Bayyino"   # العلامة (قرار المالك 2026-12-01)، والوصف «AI Bank Statement Auditor» بعدها في العنوان
 
 #: Each data file the page reads, and the tracked source it must be a link to (a copy would drift).
 SOURCES = {
@@ -184,14 +184,14 @@ def test_the_story_names_no_local_file_and_no_synthetic_statement():
 def test_every_title_a_person_reads_carries_the_registered_name():
     for page in (FRONT, STORY):
         html = page.read_text(encoding="utf-8")
-        assert f"<title>{OFFICIAL_NAME}</title>" in html, page.name
+        assert re.search(rf"<title>{OFFICIAL_NAME}( · [^<]+)?</title>", html), page.name
         assert re.search(rf"<h1[^>]*>{OFFICIAL_NAME}</h1>", html), page.name
     space = yaml.safe_load((ROOT / "space" / "README.md").read_text(encoding="utf-8").split("---")[1])
     assert space["title"] == OFFICIAL_NAME
     assert (ROOT / "README.md").read_text(encoding="utf-8").startswith(f"# {OFFICIAL_NAME}")
     app = (ROOT / "app.py").read_text(encoding="utf-8")
     assert re.search(rf"<h1[^>]*>{OFFICIAL_NAME}</h1>", app)
-    assert f'gr.Blocks(title="{OFFICIAL_NAME}"' in app
+    assert re.search(rf'gr\.Blocks\(title="{OFFICIAL_NAME}( · [^"]+)?"', app)
 
 
 def test_the_seal_is_set_in_noto_naskh_arabic():

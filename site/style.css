@@ -401,3 +401,6 @@ footer p { max-width: 80ch; margin: 6px auto; }
   .ledger-rows li { grid-template-columns: minmax(0, 1fr) auto 4.6em; padding: 12px 14px; }
   .ledger-rows .amount { display: none; }
 }
+
+/* سطر العلامة بالعربية تحت الاسم اللاتيني (بيّنو · 2026-12-01) */
+.eyebrow-name { margin: 0 0 .4rem; font-size: 1.05rem; font-weight: 600; opacity: .8; }

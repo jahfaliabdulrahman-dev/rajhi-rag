@@ -397,7 +397,7 @@ HEAD = """
 HERO = """
 <div class="hero">
   <div class="hero-text">
-    <h1 lang="en" dir="ltr">AI Bank Statement Auditor</h1>
+    <h1 lang="en" dir="ltr">Bayyino</h1>
     <div class="sub">يقرأ كشفَ الحساب الممسوح صفًّا صفًّا، ويراجع كلَّ رقمٍ بحساب الرصيد، ثمّ يجيب عن أسئلتك بأدواتٍ تحسب.</div>
   </div>
   <svg class="seal" viewBox="0 0 100 100" aria-hidden="true">
@@ -2047,7 +2047,7 @@ def _example_question(evt: gr.SelectData) -> str:
 # وحدَها — والجوابُ صرّح بذلك، لكنّ المثالَ الذي يضغطه الزائرُ أوّلًا لا يُترك لاحتمالين.
 EXAMPLE_QUESTIONS = ["كم مجموع سحوبات الصراف الآلي؟", "ما أعلى رصيدٍ ومتى؟", "ما الصفوف التي تحتاج مراجعة؟"]
 
-with gr.Blocks(title="AI Bank Statement Auditor", delete_cache=DELETE_CACHE, fill_width=True) as demo:
+with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE_CACHE, fill_width=True) as demo:
     # **`delete_cache=(600, 600)` (R130-2):** ملفّاتُ الحافظة التي تُنشئها المكوّناتُ من مخرجاتنا
     # (صورُ المعرض · الإكسل · المحادثة) يحذفها **مكوّنُ Gradio** بعد عشر دقائق، وكلَّها عند إغلاق
     # الخادم (`route_utils.create_lifespan_handler`، مقروءٌ من النسخة المثبَّتة) — لا منظّفٌ يدويّ.
