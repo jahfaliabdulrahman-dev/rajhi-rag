@@ -725,6 +725,29 @@ def test_a_history_rewrite_without_a_proven_origin_is_blocked(tmp_path):
     assert bad_origin.returncode == 2 and "لا تُثبت أصلَها" in bad_origin.stdout
 
 
+def test_a_declared_rewrite_scans_the_pushed_repo_not_its_witness(tmp_path, monkeypatch):
+    """**الشاهدُ غيرُ السطح (2026-12-01):** النسخةُ الاحتياطيّةُ التي يُثبَت منها أصلُ إعادة الكتابة تحمل
+    التاريخَ القديمَ بالضرورة. وكان الحارسُ يمسحها هي ⇒ أوقف دفعَ تاريخٍ أُعيدت كتابتُه وفُحص نظيفًا
+    (١٢٣ صيغةً في النسخة القديمة، وصفرٌ في الجديدة) — مسارٌ مُعلَنٌ لا يستطيع أن يمرّ أبدًا.
+    ⇒ في `--history-rewrite` المسحُ على المستودع الحاليّ، وفي `--history-audit --mirror` على المرآة.
+    """
+    repo = _git_repo(tmp_path / "w")
+    (repo / "a.txt").write_text("x\n", encoding="utf-8")
+    _commit(repo, "i")
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    witness = tmp_path / "backup.git"
+    subprocess.run(["git", "clone", "-q", "--mirror", str(repo), str(witness)], check=True)
+    seen: list = []
+    monkeypatch.setattr(ag, "load_deny", lambda: set())
+    monkeypatch.setattr(ag, "history_forms", lambda deny, repo=None: (seen.append(repo), (1, 0))[1])
+    monkeypatch.chdir(repo)
+    assert ag.main(["--history-rewrite", sha, "--mirror", str(witness)]) == 0
+    assert seen == [None], "إعادةُ الكتابة تمسح ما يُدفع، والنسخةُ الاحتياطيّةُ شاهدٌ لا سطح"
+    assert ag.main(["--history-audit", "--mirror", str(witness)]) == 0
+    assert seen[-1] == witness, "وفحصُ المرآة المسمّاة يبقى على المرآة"
+
+
 def test_a_truncated_batch_stream_fails_closed(monkeypatch):
     """**قصُّ الحقّ:** قياسٌ ناقصٌ ليس قياساً — تدفّقٌ مقصوصٌ يسقط ولا يمرّ بـ«ما رأيتُه نظيفاً»."""
     require_local_evidence()

@@ -1313,7 +1313,10 @@ def main(argv=None) -> int:
                 return 0
             print("⛔ BLOCK — لا أدلّةَ (مفتاح/مانيفست) ⇒ لا أستطيع مسحَ التاريخ ⇒ لا أُثبت شيئاً")
             return 2
-        scan_repo = Path(args.mirror) if args.mirror else None
+        # **الشاهدُ غيرُ السطح (2026-12-01):** في إعادة الكتابة تحمل النسخةُ الاحتياطيّةُ التاريخَ القديمَ
+        # بالضرورة (وإلا لم يُثبَت منها الأصل) ⇒ مسحُها يسقط أبدًا، فيُلتفّ على الحارس. فهي **شاهدٌ** على الأصل
+        # وحده، والمسحُ على المستودع الذي يُدفع. و`--history-audit --mirror` يبقى يمسح المرآةَ المسمّاة.
+        scan_repo = Path(args.mirror) if (args.mirror and not args.history_rewrite) else None
         print(f"· سطحُ المسح: {_shown(scan_repo) if scan_repo else 'المستودع الحالي'}")
         nblobs, forms = history_forms(deny, repo=scan_repo)
         if forms:
