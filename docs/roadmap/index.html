@@ -1,0 +1,243 @@
+<title>خارطة مدقّق الكشوف</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
+<style>
+/* Layout: a ledger page. Right-to-left, one reading column; the plan itself is a month grid like a statement's date column. */
+:root{
+  --paper:#f6f7f4; --card:#ffffff; --ink:#17231f; --muted:#5b6862; --rule:#d9ded8;
+  --accent:#1f6f5c; --accent-soft:#e1efe9; --gold:#a9792b;
+  --ok:#2e7d4f; --ok-bg:#e3f2e8; --warn:#b26a00; --warn-bg:#fbefd9; --bad:#b3372f; --bad-bg:#f8e3e0; --mid:#6a5a9e; --mid-bg:#ece8f6;
+  --f-display:"Noto Naskh Arabic","IBM Plex Sans Arabic",serif;
+  --f-body:"IBM Plex Sans Arabic","Segoe UI",Tahoma,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#111816; --card:#18211e; --ink:#e7ede9; --muted:#9aa8a1; --rule:#2c3833;
+  --accent:#5cc0a1; --accent-soft:#1d3029; --gold:#d6a85a;
+  --ok:#6fcf97; --ok-bg:#1c3326; --warn:#f0b35a; --warn-bg:#3a2c14; --bad:#ef8a80; --bad-bg:#3a1e1b; --mid:#b3a4ea; --mid-bg:#28243a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#111816; --card:#18211e; --ink:#e7ede9; --muted:#9aa8a1; --rule:#2c3833;
+  --accent:#5cc0a1; --accent-soft:#1d3029; --gold:#d6a85a;
+  --ok:#6fcf97; --ok-bg:#1c3326; --warn:#f0b35a; --warn-bg:#3a2c14; --bad:#ef8a80; --bad-bg:#3a1e1b; --mid:#b3a4ea; --mid-bg:#28243a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.75;direction:rtl}
+.wrap{max-width:1040px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+h1,h2{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.4}
+h1{font-size:clamp(28px,5vw,42px)}
+h2{font-size:clamp(22px,3.4vw,28px)}
+.eyebrow{font-size:13px;color:var(--muted);letter-spacing:.02em;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+section{display:flex;flex-direction:column;gap:18px}
+.lede{max-width:65ch;color:var(--muted);margin:0}
+header.top{display:flex;flex-direction:column;gap:14px;border-bottom:2px solid var(--ink);padding-bottom:22px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--muted)}
+.star{background:var(--accent);color:var(--paper);border-radius:6px;padding:18px 20px;display:grid;gap:6px}
+.star b{font-family:var(--f-display);font-size:20px}
+.star ol{margin:0;padding-inline-start:20px}
+/* timeline */
+.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:2px solid var(--rule);position:relative}
+.tl .m{padding:18px 14px 0 14px;border-inline-start:1px dashed var(--rule);position:relative;min-width:0}
+.tl .m:first-child{border-inline-start:none}
+.tl .m::before{content:"";position:absolute;top:-8px;right:14px;width:14px;height:14px;border-radius:50%;background:var(--accent);border:3px solid var(--paper)}
+.tl .m.end::before{background:var(--gold)}
+.tl h3{margin:0 0 6px;font-size:17px}
+.tl ul{margin:0;padding-inline-start:18px;font-size:14.5px}
+/* scorecard */
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.cell{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cell .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cell .h b{font-size:15px}
+.cell p{margin:0;font-size:14px;color:var(--muted)}
+.pill{font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.ok{color:var(--ok);background:var(--ok-bg)} .warn{color:var(--warn);background:var(--warn-bg)} .bad{color:var(--bad);background:var(--bad-bg)} .mid{color:var(--mid);background:var(--mid-bg)}
+.cell.s-ok{border-top:4px solid var(--ok)} .cell.s-warn{border-top:4px solid var(--warn)} .cell.s-bad{border-top:4px solid var(--bad)} .cell.s-mid{border-top:4px solid var(--mid)}
+/* critique */
+.crit{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;counter-reset:c}
+.q{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:16px;display:grid;gap:6px;min-width:0}
+.q .claim{font-size:13px;color:var(--muted)}
+.q .claim s{text-decoration-color:var(--bad)}
+.q b{font-size:16px}
+.q p{margin:0;font-size:14.5px}
+.q .so{font-size:14px;color:var(--accent);font-weight:600}
+/* gantt */
+.gwrap{overflow-x:auto;background:var(--card);border:1px solid var(--rule);border-radius:6px}
+.gantt{display:grid;grid-template-columns:190px repeat(5,minmax(90px,1fr));min-width:680px}
+.gantt>div{padding:10px 10px;border-bottom:1px solid var(--rule);font-size:14px}
+.gantt .mh{font-weight:700;color:var(--muted);font-size:13px;text-align:center;background:var(--accent-soft)}
+.gantt .mh.first{text-align:right}
+.gantt .lab{font-weight:600;border-inline-end:1px solid var(--rule)}
+.gantt .lab small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+.bar{align-self:center;height:26px;border-radius:5px;padding:0 10px!important;border:none!important;display:flex;align-items:center;font-size:12.5px!important;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden}
+.b0{background:#5b6862}.b1{background:#b3372f}.b2{background:#6a5a9e}.b3{background:#a15f00}.b4{background:#1f6f5c}.b5{background:#8a6222}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.gate{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:12px 14px}
+.gate .tag{grid-row:span 2;font-family:var(--f-display);font-weight:700;font-size:20px;color:var(--accent);min-width:34px}
+.gate .w{font-size:14px}
+.gate .g{font-size:13.5px;color:var(--muted)}
+.gate .g::before{content:"البوابة: ";font-weight:700;color:var(--ink)}
+/* tree */
+.tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.br{border:1px solid var(--rule);border-radius:6px;background:var(--card);overflow:hidden}
+.br h4{margin:0;padding:8px 12px;font-size:15px;background:var(--accent-soft);color:var(--accent)}
+.br ul{list-style:none;margin:0;padding:10px 12px;display:grid;gap:6px;font-size:14px}
+.br li{padding-inline-start:14px;position:relative}
+.br li::before{content:"";position:absolute;right:0;top:.8em;width:7px;height:7px;border-radius:2px;background:var(--rule)}
+.br li.done::before{background:var(--ok)} .br li.now::before{background:var(--warn)}
+.root{justify-self:center;text-align:center;font-family:var(--f-display);font-weight:700;font-size:20px;border:2px solid var(--ink);border-radius:999px;padding:6px 22px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:6px;vertical-align:middle}
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:520px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--muted);background:var(--accent-soft)}
+tr:last-child td{border-bottom:none}
+.stop{display:grid;gap:8px}
+.stop div{border-inline-start:4px solid var(--bad);background:var(--card);padding:10px 14px;border-radius:4px;font-size:14.5px}
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--rule);padding-top:14px;display:grid;gap:4px}
+footer a{color:var(--accent)}
+@media (max-width:640px){.tl{grid-template-columns:1fr;border-top:none;border-inline-start:2px solid var(--rule)}.tl .m{border-inline-start:none;padding:0 22px 18px 0}.tl .m::before{top:6px;right:-9px}}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <span class="eyebrow">خارطة الطريق · الإصدار ١ · ١ ديسمبر ٢٠٢٦</span>
+  <h1>مدقّق كشوف الحساب: من العرض الجامعي إلى أوّل عميل يدفع</h1>
+  <p class="lede">المسار الجامعي انتهى بالعرض في ٣٠ نوفمبر. هذه الصفحة تجمع أين كنّا، وأين نحن، وإلى أين نتّجه، وتُحدَّث في كل مراجعة. مصدرها الملف <span dir="ltr">docs/ROADMAP_LIVE.md</span> في المستودع.</p>
+  <div class="star">
+    <b>النجم القطبي (لا يتغيّر بين الإصدارات)</b>
+    <ol>
+      <li>دفعة مقدّمة واحدة من عميل ليس المالك.</li>
+      <li>خليّة مؤهَّلة واحدة (بنك × نوع مدخل) تُفتح للعملاء.</li>
+      <li>إدخال بنك جديد في يومين بلا تعديل النواة.</li>
+    </ol>
+  </div>
+</header>
+
+<section>
+  <span class="eyebrow">١ · أين كنّا</span>
+  <h2>ثلاثة أشهر من الورق إلى العرض</h2>
+  <div class="tl">
+    <div class="m"><h3>سبتمبر</h3><ul>
+      <li>قراءة كشف ممسوح من <span class="num">629</span> صفحة</li>
+      <li>السلسلة حَكَم، والتذييل شاهد</li>
+      <li><span class="num">99.7%</span> من الصفوف تغلق السلسلة</li>
+      <li>حارس المبالغ بعد تسرّب في المستودع العام</li></ul></div>
+    <div class="m"><h3>أكتوبر</h3><ul>
+      <li>الدفتر وLangChain والأسئلة الخمسون</li>
+      <li>الـSpace على Hugging Face وصفحة المشروع</li>
+      <li>جلسة لكل زائر ومفتاحه</li></ul></div>
+    <div class="m end"><h3>نوفمبر</h3><ul>
+      <li>تدقيق خارجي وإصلاح المقبول منه</li>
+      <li>بوابة النطاق، ثم ZDR بتأهيل <span class="num">54/54</span> و<span class="num">50/50</span></li>
+      <li>نموذج محلي للأرقام: <span class="num">6.5% ← 99.95%</span></li>
+      <li><b>العرض الجامعي ٣٠ نوفمبر ✔</b></li></ul></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">٢ · أين نحن</span>
+  <h2>بطاقة الحال اليوم</h2>
+  <div class="score">
+    <div class="cell s-ok"><div class="h"><b>دقّة القراءة</b><span class="pill ok">قوي</span></div><p><span class="num">5776/5792</span> صفًّا تغلق السلسلة · <span class="num">614/629</span> صفحة تطابق التذييل · ١٥ صفحة مسمّاة بأسبابها.</p></div>
+    <div class="cell s-ok"><div class="h"><b>الاستفسار والاستشهاد</b><span class="pill ok">قوي</span></div><p>الخمسون <span class="num">50/50</span> بعد ZDR · الرقم <span class="num">30/30</span> · الامتناع الصحيح <span class="num">10/10</span>.</p></div>
+    <div class="cell s-bad"><div class="h"><b>التعميم</b><span class="pill bad">غير مقاس</span></div><p>كشف واحد، حساب واحد، ماسح واحد. لم يُقرأ كشف من بنك آخر.</p></div>
+    <div class="cell s-bad"><div class="h"><b>إثبات الطلب</b><span class="pill bad">صفر</span></div><p>جدول المحادثات العشر فارغ، والموعدان ١٧ أكتوبر و١٦ نوفمبر مرّا.</p></div>
+    <div class="cell s-warn"><div class="h"><b>الخصوصية والنظام</b><span class="pill warn">جزئي</span></div><p>ZDR يعمل، لكن نقاط القارئ كلها عليها احتفاظ أمني. لا ملف امتثال بعد.</p></div>
+    <div class="cell s-warn"><div class="h"><b>المنتج للعميل</b><span class="pill warn">عرض</span></div><p>واجهة عرض لا منتج. خمس من مراحل الرحلة الثماني غير مبنية.</p></div>
+    <div class="cell s-mid"><div class="h"><b>النموذج المحلي</b><span class="pill mid">واعد</span></div><p><span class="num">99.95%</span> على أرقام من المصدر نفسه. اختبار التعميم لم يُجرَ.</p></div>
+    <div class="cell s-mid"><div class="h"><b>الحوكمة</b><span class="pill mid">ثقيلة</span></div><p>نحو <span class="num">1,470</span> اختبارًا و<span class="num">136</span> جولة مراجعة. كلفتها الزمنية غير مقيسة.</p></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">٣ · النقد بالدليل</span>
+  <h2>سبعة افتراضات نشكّ فيها</h2>
+  <div class="crit">
+    <div class="q"><span class="claim">الافتراض: الكود هو العائق</span><b>العائق هو الطلب</b><p>صفر محادثة مسجّلة بعد شهرين ونصف، والخارطة القديمة نفسها طلبت إعادة إعلان المواعيد ولم يحدث.</p><span class="so">⇐ م١ هي المسار الحرج.</span></div>
+    <div class="q"><span class="claim">الافتراض: الدقّة <span class="num">99.7%</span> مثبتة</span><b>مثبتة على كشف واحد</b><p>الكشف نفسه الذي بُني عليه النظام. أول سؤال من أي مشترٍ: «وعلى كشفي أنا؟»</p><span class="so">⇐ كشف ثانٍ لم يُرَ قبل أي وعد.</span></div>
+    <div class="q"><span class="claim">الافتراض: المنافس ساعات بشرية</span><b>القراءة العربية صارت سلعة</b><p>منصّات عربية للمستندات في الخليج (Misraj Baseer، CoreTechX محليًّا، OCR في وافق). ميزتنا الإثبات لا القراءة.</p><span class="so">⇐ نبيع «مدقّق ومستشهَد»، لا «قارئ».</span></div>
+    <div class="q"><span class="claim">الافتراض: ZDR يحلّ الخصوصية</span><b>يحلّ جزءًا</b><p>نقاط القارئ الثلاث كلها Google Vertex وعليها احتفاظ أمني، ولائحة نظام حماية البيانات تحت تعديل معروض منذ أكتوبر.</p><span class="so">⇐ القارئ المحلي استراتيجي.</span></div>
+    <div class="q"><span class="claim">الافتراض: المراجعة الكثيفة تحمي المنتج</span><b>تحمي الأرقام وتبطئ السوق</b><p>جولات المراجعة صنعت ثقة حقيقية، لكن كلفتها غير مقيسة وأكبر من حجم المنتج.</p><span class="so">⇐ الحرّاس على المال والخصوصية فقط.</span></div>
+    <div class="q"><span class="claim">الافتراض: الاسم تفصيل</span><b>الاسم يربطنا ببنك حقيقي</b><p>المستودع عام واسمه يحمل اسم بنك. الترخيص و README صارا متّسقين ✔، وبقي الاسم.</p><span class="so">⇐ اسم محايد قبل أي عرض تجاري.</span></div>
+    <div class="q"><span class="claim">الافتراض: الرحلة الثمانية شرط البيع</span><b>أول دفعة تحتاج ثلاث مراحل</b><p>المدخل، وبطاقة السلامة، والتسليم XLSX + PDF، يؤدّيها المالك بنفسه كخدمة.</p><span class="so">⇐ خدمة أولًا، وبرمجية لاحقًا.</span></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">٤ · إلى أين</span>
+  <h2>المراحل الست على خط الأشهر</h2>
+  <div class="gwrap"><div class="gantt">
+    <div class="mh first">المرحلة</div><div class="mh">ديسمبر</div><div class="mh">يناير</div><div class="mh">فبراير</div><div class="mh">مارس</div><div class="mh">أبريل +</div>
+    <div class="lab">م٠ التنظيف<small>قرارات معلّقة</small></div><div class="bar b0" style="grid-column:2/3;width:50%">١–١٤ ديسمبر</div><div></div><div></div><div></div><div></div>
+    <div class="lab">م١ إثبات الطلب<small>المسار الحرج</small></div><div class="bar b1" style="grid-column:2/4">١٠ محادثات ← دفعة</div><div></div><div></div><div></div>
+    <div class="lab">م٢ الخليّة الثانية<small>كشف لم يُرَ</small></div><div class="bar b2" style="grid-column:2/4;margin-inline-start:50%">بنك أو ماسح آخر</div><div></div><div></div><div></div>
+    <div class="lab">م٣ القارئ المحلي<small>مانع البيع الأول</small></div><div></div><div class="bar b3" style="grid-column:3/5">محلي على الحزمة المجمّدة</div><div></div><div></div>
+    <div class="lab">م٤ أوّل منتج مدفوع<small>خدمة</small></div><div></div><div></div><div class="bar b4" style="grid-column:4/6">مدخل ← سلامة ← تسليم</div><div></div>
+    <div class="lab">م٥ التوسّع<small>مشروطة</small></div><div></div><div></div><div></div><div></div><div class="bar b5" style="grid-column:6/7">بنوك ٢–٤</div>
+  </div></div>
+  <div class="gates">
+    <div class="gate"><span class="tag">م٠</span><span class="w">قرار المبلغين في التاريخ العام · مزامنة الـSpace · اسم محايد · إعلان مواعيد السوق</span><span class="g">القرارات الأربعة مكتوبة بتاريخها</span></div>
+    <div class="gate"><span class="tag">م١</span><span class="w">١٠ محادثات مع محامين وخبراء حسابيين · ٣ ملفات حقيقية · قياس الإدخال اليدوي لـ١٠٠ صف</span><span class="g">دفعة مقدّمة واحدة</span></div>
+    <div class="gate"><span class="tag">م٢</span><span class="w">٣٠ صفحة من بنك أو ماسح آخر · اختبار تعميم النموذج المحلي</span><span class="g">٩٠٪ فأكثر من الصفوف تغلق السلسلة</span></div>
+    <div class="gate"><span class="tag">م٣</span><span class="w">النموذج المحلي يقرأ الأرقام · ملف امتثال مختصر</span><span class="g">يتفوّق على السحابي، وعلى الصفحات الرديئة خاصة</span></div>
+    <div class="gate"><span class="tag">م٤</span><span class="w">خدمة يؤدّيها المالك: المدخل ← بطاقة السلامة ← التسليم</span><span class="g">عميل يستلم ويعتمد بلا تدخّل في الأرقام</span></div>
+    <div class="gate"><span class="tag">م٥</span><span class="w">بنك جديد بملف العقد وحده</span><span class="g">إدخال بنك في يومين بلا تعديل النواة</span></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">٥ · الصورة الكبيرة</span>
+  <h2>شجرة المشروع</h2>
+  <div class="root">مدقّق الكشوف</div>
+  <div class="tree">
+    <div class="br"><h4>الدقّة</h4><ul><li class="done">السلسلة حَكَم</li><li class="done">التذييل شاهد</li><li class="done">١٥ صفحة مسمّاة</li><li>كشف ثانٍ لم يُرَ</li></ul></div>
+    <div class="br"><h4>الاستفسار</h4><ul><li class="done">LangChain لا يحسب</li><li class="done">الخمسون ٥٠/٥٠</li><li class="done">بوابة النطاق</li></ul></div>
+    <div class="br"><h4>الخصوصية</h4><ul><li class="done">ZDR</li><li class="now">نموذج محلي للأرقام</li><li>قارئ محلي كامل</li><li>ملف امتثال</li></ul></div>
+    <div class="br"><h4>الطلب</h4><ul><li>١٠ محادثات</li><li>٣ ملفات حقيقية</li><li>دفعة مقدّمة</li></ul></div>
+    <div class="br"><h4>المنتج</h4><ul><li class="now">المدخل</li><li class="done">بطاقة السلامة (البوابة)</li><li class="done">XLSX و PDF</li><li>شاشة الاعتماد</li></ul></div>
+    <div class="br"><h4>التوسّع</h4><ul><li class="done">ملف عقد البنك</li><li>القلب يقرأ العقد</li><li>بنك في يومين</li></ul></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>منجز</span><span><i style="background:var(--warn)"></i>جارٍ</span><span><i style="background:var(--rule)"></i>لم يبدأ</span></div>
+</section>
+
+<section>
+  <span class="eyebrow">٦ · متى نتوقّف</span>
+  <h2>معايير التوقّف تُقرأ من العدّاد</h2>
+  <div class="stop">
+    <div>٦٠ يومًا من بدء م١ و١٠ محادثات بلا دفعة مقدّمة ⇐ يتوقّف المنتج البرمجي، أو يتحوّل إلى خدمة أو ترخيص للتقنية.</div>
+    <div>رفض عميلين بسبب الخصوصية ولم يقبلا بديلًا محليًّا ⇐ يتوقّف المسار السحابي.</div>
+    <div>كشف ثانٍ تحت ٩٠٪ ⇐ معايرة لا بنية جديدة، وإلا يتوقّف تعدّد البنوك.</div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">٧ · بيد المالك</span>
+  <h2>ستة قرارات تفتح الطريق</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>القرار</th><th>توصيتي</th></tr></thead>
+    <tbody>
+      <tr><td class="num">١</td><td>الفئة الأولى</td><td>المحامي والخبير الحسابي في النزاعات، لأن الرقم عندهم مسؤولية</td></tr>
+      <tr><td class="num">٢</td><td>الشكل</td><td>خدمة أولًا يؤدّيها المالك، والبرمجية لاحقًا</td></tr>
+      <tr><td class="num">٣</td><td>التسعير</td><td>بالملف أو القضية، لا بالصفحة</td></tr>
+      <tr><td class="num">٤</td><td>الخصوصية</td><td>سحابة بـZDR وموافقة صريحة الآن، والمحلي هدف م٣</td></tr>
+      <tr><td class="num">٥</td><td>الاسم</td><td>اسم محايد لا يحمل اسم بنك</td></tr>
+      <tr><td class="num">٦</td><td>المبلغان في التاريخ العام</td><td>يُحسم في سلسلته الخاصة</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <span class="eyebrow">سجل التحديثات</span>
+  <div class="tbl"><table>
+    <thead><tr><th>التاريخ</th><th>ما تغيّر</th></tr></thead>
+    <tbody><tr><td class="num">١ ديسمبر ٢٠٢٦</td><td>الإصدار ١: الانتقال إلى المسار التجاري بعد العرض الجامعي.</td></tr></tbody>
+  </table></div>
+</section>
+
+<footer>
+  <span>المصادر الداخلية: STATE وROADMAP ورحلة المنتج وسجل السوق في المستودع، وسجل الـPRs.</span>
+  <span>المصادر الخارجية: <a href="https://www.clydeco.com/en/insights/2026/10/sdaia-publishes-draft-amendments-to-the-pdpl">تعديلات لائحة نظام حماية البيانات (أكتوبر ٢٠٢٦)</a> · <a href="https://www.globenewswire.com/fr/news-release/2025/12/04/3199752/0/en/Misraj-AI-Launches-Baseer-a-State-of-the-Art-Arabic-Document-Intelligence-Platform.html">Misraj Baseer</a> · <a href="https://mena.entrepreneur.com/technology/how-coretechxs-ocr-system-makes-arabic-first-document/502859">CoreTechX</a> · <a href="https://www.wafeq.com/en-sa/business-hub/for-business/ocr">وافق OCR</a></span>
+</footer>
+
+</div>
