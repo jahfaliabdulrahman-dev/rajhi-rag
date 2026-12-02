@@ -119,3 +119,29 @@ def test_the_highest_balance_says_it_is_a_balance_after_a_movement():
     assert "أعلى رصيد = 25,826.00" in out
     assert "بتاريخ 2015-07-26" in out and "مبلغها 21,000.00" in out
     assert "والرصيدُ ليس مبلغَ حركة" in out
+
+
+# ── المرحلة ١: ما يراه المستخدم ─────────────────────────────────────────────────────────
+def test_the_reading_certificate_speaks_the_users_language_and_keeps_the_details(app):
+    rows = [{"kind": "txn", "movement": "5", "balance": "1", "ok": True, "page": 1},
+            {"kind": "txn", "movement": "0", "balance": "1", "ok": False, "page": 1},   # سطرُ إجماليات
+            {"kind": "txn", "movement": "7", "balance": "1", "ok": False, "page": 2}]
+    tech = "✅ تمّت قراءة صفحتين • الكلفة: $0.1 · نداءات 3 • تحقق الفوتر: 2/2 مطابق"
+    out = app.reading_certificate(rows, {1: "ok", 2: "ok"}, 2, tech)
+    head, _, details = out.partition("<details>")
+    assert "صفحتان · 2 حركة" in head and "صفٌّ واحد يحتاج نظرتك" in head
+    assert "نداءات" not in head and "الكلفة" not in head          # لا لغةَ محرّكٍ في الواجهة
+    assert "نداءات 3" in details and "تحقق الفوتر: 2/2 مطابق" in details   # والتفصيلُ باقٍ بالحرف
+    clean = app.reading_certificate(rows[:1], {1: "ok"}, 1)
+    assert clean.startswith("### ✓") and "لا صفَّ يحتاج نظرتك" in clean
+
+
+def test_a_question_that_ran_out_of_steps_gets_one_helpful_message():
+    from types import SimpleNamespace
+
+    from statement_qa.render import LIMIT_HIT_MESSAGE, answer_text
+
+    res = SimpleNamespace(answer="لم أصل إلى جوابٍ ضمن حدّ الخطوات", limit_hit=True,
+                          tools_failed=True, truncated=False, ungrounded=False)
+    shown = answer_text(res, page_of={}, verdicts={})
+    assert shown == LIMIT_HIT_MESSAGE and "حدّ الخطوات" not in shown

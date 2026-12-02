@@ -300,6 +300,21 @@ footer { direction: ltr; }
 /* أثناء القراءة يغطّي شريطُ التقدّم الخانةَ بطبقةٍ شفّافة فيظهر النصُّ القديمُ باهتًا تحته
    (ملاحظةُ المالك 2026-12-02) ⇒ يُخفى النصُّ ما دام المتتبّعُ ظاهرًا. */
 .ticker.block:has(> [data-testid="status-tracker"]:not(.hide)) .ticker.prose { visibility: hidden; }
+/* **شهادةُ القراءة** (عنوانٌ وقائمة) لا سطرَ حالة: تُعرض كتلةً لا صفًّا، وبلا النقطة. */
+.ticker.prose:has(h3) { display: block; }
+.ticker.prose:has(h3)::before { content: none; }
+.ticker h3 { margin: 0 0 6px !important; font-size: 1.15rem; }
+.ticker ul { margin: 0 !important; padding-inline-start: 1.2em; }
+.ticker details { margin-top: 10px; font-size: .85rem; opacity: .85; }
+.ticker summary { cursor: pointer; color: var(--color-accent); }
+
+/* ————— الخصوصية: سطرٌ صغيرٌ في الأعلى ————— */
+.privacy-bar { align-items: center !important; gap: 8px !important; margin: -4px 0 4px; }
+.privacy-text, .privacy-text p { font-size: .88rem !important; margin: 0 !important; opacity: .85; }
+.privacy-btn { font-size: .8rem !important; }
+
+/* تذييلُ Gradio («Use via API · Built with Gradio») ليس جزءًا من المنتج. */
+footer { display: none !important; }
 
 /* ————— الجدول ————— */
 .ledger-table table { font-variant-numeric: tabular-nums; }
@@ -452,6 +467,55 @@ def _n_suspect(rows: list[dict]) -> int:
     from statement_qa.render import is_non_movement   # noqa: PLC0415
 
     return sum(1 for r in rows if not r["ok"] and not is_non_movement(r))
+
+def _pages_ar(n: int) -> str:
+    if n == 1:
+        return "صفحة واحدة"
+    if n == 2:
+        return "صفحتان"
+    return f"{n} صفحات" if 3 <= n <= 10 else f"{n} صفحة"
+
+
+def reading_certificate(rows: list[dict], verdicts: dict, n_pages: int, details: str = "",
+                        failed_pages=(), group_verified=(), lead: str = "") -> str:
+    """**شهادةُ القراءة** — ما يحتاج المستخدمُ معرفتَه بلغته، والتفاصيلُ الفنّيةُ خلف «كيف تحقّقنا؟».
+
+    **العِلّة (ملاحظةُ المالك 2026-12-02، الصورة الثانية):** كان يظهر بعد القراءة سطرٌ تقنيٌّ طويل (نداءات،
+    كلفة، فاصلة عشرية، مقاييس الشكوك) لا يفهمه مستخدمٌ جديد ويُقرأ «عملًا غيرَ متقَن». **ولا يُحذف منه شيء:**
+    النصُّ نفسُه كاملًا داخل `<details>` — فما تقرؤه الضوابطُ والمحاسبُ باقٍ بالحرف.
+    """
+    from statement_qa.render import is_non_movement   # noqa: PLC0415
+
+    n_txn = sum(1 for r in rows if r.get("kind") == "txn" and not is_non_movement(r))
+    proven = {int(p) for p, v in (verdicts or {}).items() if v == "ok"} | {int(p) for p in group_verified or ()}
+    n_proven = min(len(proven), n_pages)
+    n_susp = _n_suspect(rows)
+    failed = sorted(failed_pages or ())
+    clean = not failed and n_proven == n_pages and n_susp == 0
+    head = ("### ✓ قرأنا كشفك وراجعنا كلَّ رقم" if clean
+            else "### ⚠ قرأنا كشفك — وهذا ما يحتاج نظرتك")
+    lines = [f"- **{_pages_ar(n_pages)} · {n_txn} حركة**"]
+    if n_proven == n_pages:
+        lines.append("- كلُّ صفحةٍ طابق مجموعُ حركاتها الإجماليَّ المطبوعَ أسفلها.")
+    else:
+        lines.append(f"- {n_proven} من {n_pages} صفحة طابقت إجمالياتِها المطبوعة؛ "
+                     "والباقي معلَّمٌ في عمود «التحقق».")
+    if n_susp == 0:
+        lines.append("- لا صفَّ يحتاج نظرتك.")
+    elif n_susp == 1:
+        lines.append("- **صفٌّ واحد يحتاج نظرتك** — معلَّمٌ ⚠ في الجدول.")
+    else:
+        lines.append(f"- **{n_susp} صفوف تحتاج نظرتك** — معلَّمةٌ ⚠ في الجدول.")
+    if failed:
+        lines.append("- تعذّرت قراءةُ الصفحات: " + "، ".join(str(p) for p in failed) + ".")
+    lines.append("- اسأل عن أيّ مبلغٍ أو مجموعٍ في تبويب «اسأل».")
+    out = head + "\n\n" + (lead + "\n\n" if lead else "") + "\n".join(lines)
+    if details:
+        bullets = "\n".join(f"- {seg.strip()}" for seg in details.split(" • ") if seg.strip())
+        out += ("\n\n<details><summary>كيف تحقّقنا؟ (التفاصيل الفنّية)</summary>\n\n"
+                + bullets + "\n\n</details>")
+    return out
+
 
 
 def _date_cell(r: dict) -> str:
@@ -831,8 +895,10 @@ def try_now(sess=None):
                f"يوم {rec['read_on']}، ودفترُه بُني الآن في جلستك من نصٍّ في المستودع. "
                f"**بلا مفتاحٍ وبلا كلفة:** الجدولُ وتنزيلُ Excel؛ والأسئلةُ في تبويب «اسأل» بمفتاحك. "
                f"• {len(rows)} صفًّا · {sess.state['n_pages']} صفحات · مشبوهٌ بالسلسلة {n_susp}")
-    intake_note = ("**فحصُ الصفحات قبل القراءة:** لا قراءةَ في هذه الجلسة — القراءةُ مسجَّلة، "
-                   "فلا فحصَ ولا نداء.")
+    summary = reading_certificate(rows, sess.state.get("verdicts") or {}, int(sess.state["n_pages"]), summary,
+                                  lead="كشفٌ تجريبيٌّ اصطناعيّ قُرئ مسبقًا — تصفّحه واسأل عنه بلا كلفة.")
+    # **ولا سطرَ «فحص الصفحات» للكشف التجريبيّ** (ملاحظةُ المالك 2026-12-02): لا قراءةَ فيه، فالسطرُ ضجيجٌ تقنيّ.
+    intake_note = ""
     gallery_out = _close_pages(sess, _pages_to_pngs(str(_showcase.PDF)))
     return (summary, filter_rows(sess=sess), _kpi_of(rows), gallery_out,
             "كل الأعمدة", "", "", "", intake_note, sess)
@@ -1516,6 +1582,9 @@ def _process_pdf_locked(sess, pdf_path: str, progress, skip_rejected: bool = Fal
         written = _ledger_write(sess)
         missed = sorted(set(failed_pages or []) | set(pages_without_rows or [])) if incomplete else []
         summary += _ledger_ui.write_note(written, missed)
+        summary = reading_certificate(all_rows, sess.state.get("verdicts") or {}, n_pages, summary,
+                                      failed_pages=failed_pages or (),
+                                      group_verified=sess.state.get("group_verified") or ())
         gallery_out = _close_pages(sess, pages)
         return (summary, rows_view, _kpi_of(all_rows), gallery_out,
                 "كل الأعمدة", "", "", "", intake_note)
@@ -2107,6 +2176,22 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
     # **التخطيطُ (إعادةُ التصميم بقرار المالك 2026-10-31 · المخطّطُ المعتمَد):** طريقان في أعلى «الكشف»،
     # وأسطحُ الكشف بعرض الشاشة بعد التحميل وحدَه، و«اسأل» محادثةٌ بعرض الشاشة. وأُزيلت لوحةُ «دفترُ الكشف —
     # أسئلةٌ بلا نموذج» ونقاطُها الثلاث؛ والقاعدةُ نفسُها باقية: منها تحسب أدواتُ الوكيل، وفيها تُحفظ المحادثة.
+    # **الخصوصيةُ علامةُ ثقةٍ في الأعلى لا لوحةٌ مطويّةٌ في الأسفل (ملاحظةُ المالك 2026-12-02):** سطرٌ صغيرٌ
+    # يقول الوعدَ، وزرٌّ يفتح تأكيدَ الحذف. **والحذفُ نفسُه بلا تغيير** (R130): تأكيدٌ صريحٌ ثمّ زرّ.
+    with gr.Row(elem_classes=["privacy-bar"], equal_height=True):
+        gr.Markdown("🔒 **خصوصيتك:** كشفك ومحادثتك لهذه الجلسة وحدها، ويُحذفان عند إغلاقها. "
+                    "التفاصيل في «عن المشروع».", rtl=True, elem_classes=["privacy-text"])
+        privacy_open = gr.Button("احذف بياناتي الآن", size="sm", variant="secondary", scale=0,
+                                 min_width=150, elem_classes=["privacy-btn"])
+    with gr.Group(visible=False, elem_classes=["privacy-confirm"]) as privacy_panel:
+        # **زرُّ الحذف الظاهر (R130):** داخل تأكيدٍ صريح — لا يُمسح كشفٌ بنقرةٍ عابرة.
+        delete_ack = gr.Checkbox(
+            label="أؤكّد حذف بيانات هذا الكشف (القاعدة والمحادثة وملفّاتها)",
+            value=False)
+        delete_btn = gr.Button("احذف بيانات هذا الكشف", variant="stop", size="sm",
+                               interactive=False)
+    delete_note = gr.Markdown(rtl=True)
+    privacy_open.click(lambda: gr.update(visible=True), outputs=privacy_panel, api_visibility="private")
     with gr.Tabs():
         with gr.Tab("الكشف"):
             with gr.Row(equal_height=True):
@@ -2156,8 +2241,8 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                     # بين السنين ويرفض بصمتٍ `2013/11/01` ⇒ «الشهر» بنقرةٍ يملأ المدى، والخانتان تقبلان الأشكالَ الشائعة.
                     filter_month = gr.Dropdown(choices=[], value=None, label="الشهر", scale=2,
                                                allow_custom_value=False)
-                    filter_from = gr.Textbox(label="من تاريخ", placeholder="2013/11/01", scale=2)
-                    filter_to = gr.Textbox(label="إلى تاريخ", placeholder="2013/11/30", scale=2)
+                    filter_from = gr.Textbox(label="من تاريخ", placeholder="مثل 2015/01/01", scale=2)
+                    filter_to = gr.Textbox(label="إلى تاريخ", placeholder="مثل 2015/12/31", scale=2)
                     filter_clear = gr.Button("مسح", size="sm", scale=1)
                 # **الجدولُ في عرض صندوقه (خيارا المكتبة `column_widths` و`wrap`):** حصصُ الأعمدة من `render.column_widths`
                 # والبيانُ يلتفّ — قِيس قبلُ ١٥٧٣ في ١٤٧٢ (تمريرٌ جانبيٌّ دائم)، وبعدُ ١٣٧٤ في ١٣٧٦ على عرض ١٤٤٠.
@@ -2166,16 +2251,6 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                                      column_widths=render_column_widths(ROW_COLUMNS))
                 with gr.Accordion("صفحات الكشف (معاينة بصرية)", open=False):
                     gallery = gr.Gallery(columns=5, show_label=False)
-            with gr.Accordion("الخصوصية وحذف بيانات الجلسة", open=False):
-                gr.Markdown("ما يُحفظ ومتى يُحذف مكتوبٌ في «عن المشروع». وتحذف بياناتِ هذا الكشف من هنا متى شئت.",
-                            rtl=True)
-                # **زرُّ الحذف الظاهر (R130):** داخل تأكيدٍ صريح — لا يُمسح كشفٌ بنقرةٍ عابرة.
-                delete_ack = gr.Checkbox(
-                    label="أؤكّد حذف بيانات هذا الكشف (القاعدة والمحادثة وملفّاتها)",
-                    value=False)
-                delete_btn = gr.Button("احذف بيانات هذا الكشف", variant="stop", size="sm",
-                                       interactive=False)
-                delete_note = gr.Markdown(rtl=True)
             _filter_inputs = [filter_col, filter_value, filter_from, filter_to]
             # **نقطةُ فلترةٍ واحدة (عقدُ المحرّك):** `gr.on` (مكوّنُ Gradio) يربط محفّزاتِ الخانات كلَّها بنقطةٍ
             # واحدة، و`always_last` سلوكُ `.change` القائم: آخرُ قيمةٍ كُتبت تُطبَّق دائمًا. ومنتقي التاريخ
@@ -2210,10 +2285,9 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
             with gr.Accordion("الصفوف التي بُني عليها الجواب", open=True, visible=False) as evidence:
                 raw_note = gr.Markdown(visible=False)
                 raw = gr.Dataframe(interactive=False, elem_id="evidence-table", max_height=320, wrap=True)  # حصصُها مع قيمتها
-            # Internal retrieval bookkeeping (chunk IDs) — kept for
-            # development diagnostics only, collapsed out of the way.
-            with gr.Accordion("تفاصيل تقنية (قطع الاسترجاع)", open=False):
-                src = gr.Markdown(rtl=True)
+            # **قطعُ الاسترجاع مخفيّةٌ عن المستخدم (ملاحظةُ المالك 2026-12-02):** تشخيصٌ للمطوّر لا يفيد
+            # مستخدمًا؛ والمكوّنُ باقٍ مخفيًّا لأنّ نقطةَ `/answer` تُعيده (عقدُ المحرّك لا يتغيّر).
+            src = gr.Markdown(rtl=True, visible=False)
             # **البند ٢ — زرُّ التنزيل:** الملفُّ يُبنى بالنواة نفسها التي يُبنى بها ملفُّ سطر الأوامر،
             # فالمقابلةُ خليّةً بخليّة في `tests/test_app_excel_button.py` قائمةٌ لا موعودة. **والملفُّ يظهر
             # بعد بنائه وحدَه** — لا خانةَ ملفٍّ فارغةٌ تنتظر (إعادةُ التصميم).
@@ -2274,10 +2348,19 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                 delete_note, ticker, table, kpi, gallery, chat, src, raw, raw_note],
                 api_name="delete_statement",
                 api_description="يحذف دفترَ هذه الجلسة ومحادثتَها وملفّاتها."
-                ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private")
+                ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private"
+                ).then(lambda: (gr.update(visible=False), False), outputs=[privacy_panel, delete_ack],
+                       api_visibility="private")
         with gr.Tab("عن المشروع"):
             gr.Markdown(ABOUT, rtl=True)
     demo.load(_start_session, outputs=[sess_state], api_visibility="private")
+
+#: **نصوصُ Gradio الإنجليزيةُ بالعربية (ملاحظةُ المالك 2026-12-02):** «Drop File Here · or · Click to Upload»
+#: كانت تظهر في خانة الرفع لمتصفّحٍ لغتُه الإنجليزية. مفاتيحُها مفاتيحُ المكتبة نفسِها (`upload_text.*`).
+_UPLOAD_AR = {"upload_text.drop_file": "اسحب ملفّ الكشف إلى هنا",
+              "common.or": "أو",
+              "upload_text.click_to_upload": "اضغط لاختيار الملف"}
+UI_I18N = gr.I18n(en=_UPLOAD_AR, ar=_UPLOAD_AR)
 
 if __name__ == "__main__":
     # **البصمةُ تُكتب هنا وحدَه (R78-1):** هذا الموضعُ هو الذي تصير فيه هذه العمليةُ *هي التي تُجيب*
@@ -2295,4 +2378,4 @@ if __name__ == "__main__":
     # عامّة ومخرجاتِها في `localStorage` المتصفّح (`run_history`). قِيس في متصفّحٍ على هذا التطبيق: ما كُتب في خانة
     # المفتاح محفوظٌ في مدخلات `/answer`، وجدولُ الكشف في مخرجات «جرّب الآن»، ويبقيان بعد إغلاق الصفحة. ومفتاحُ
     # المكتبة نفسُها يُطفئه ويمحو ما حفظه هذا التطبيقُ في المتصفّح. يحرسه `test_condition_4_no_run_history_is_kept`.
-    demo.launch(theme=THEME, css=RTL_CSS, head=HEAD, run_history=False)
+    demo.launch(theme=THEME, css=RTL_CSS, head=HEAD, run_history=False, i18n=UI_I18N)
