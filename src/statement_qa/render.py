@@ -10,6 +10,7 @@ wiring (audit P3-4).
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from statement_qa.verification import caution, verdict_label
 
@@ -72,6 +73,26 @@ def column_widths(columns) -> list[str]:
     return [f"{100 * s / total:.2f}%" for s in shares]
 
 
+NON_MOVEMENT_LABEL = "ليس حركة (سطر إجماليات)"
+
+
+def is_non_movement(row: dict) -> bool:
+    """صفٌّ في السلسلة **بلا فرق رصيد** وليس افتتاحيًّا — سطرُ إجماليات أو صفٌّ مكرَّر قرأه القارئ.
+
+    نفسُ قاعدة `contract_rows._row_state` («لا حركة فيه»): الحركةُ المشتقّةُ صفرٌ والصفُّ ليس رصيدًا
+    مرحَّلًا. فلا يُعدّ «مشبوهًا» في الشاشة ولا يُحسب حركةً.
+    """
+    if row.get("kind") != "txn":
+        return False
+    mv = row.get("movement")
+    if mv is None:
+        return False
+    try:
+        return Decimal(str(mv)) == 0
+    except (ArithmeticError, ValueError):
+        return False
+
+
 def row_record(no: int, row: dict, verdicts: dict | None = None) -> dict:
     """Excel-style display record: real النوع + مدين/دائن split + verification.
 
@@ -86,6 +107,14 @@ def row_record(no: int, row: dict, verdicts: dict | None = None) -> dict:
     verdicts = verdicts or {}
     mv = money(row["movement"])
     status = "✓" if row["ok"] else "⚠ مشبوه"
+    if is_non_movement(row):
+        # **سطرُ إجماليات قرأه القارئ صفًّا (ملاحظةُ المالك 2026-12-02، صفّ ١٣):** لا فرقَ رصيدٍ فيه،
+        # فليس حركةً ولا «مشبوهًا» — يُسمّى بما هو، كما يسمّيه ملفُّ Excel (`contract_rows._row_state`).
+        return {"#": no, "الصفحة": row["page"], "التاريخ": "—",
+                "الوصف": (row.get("desc") or "سطر إجماليات الصفحة"),
+                "النوع": "ليس حركة", "مدين": "", "دائن": "",
+                "الرصيد": money(row["balance"]), "الحالة": NON_MOVEMENT_LABEL,
+                "التحقق": verdict_label(verdicts.get(row["page"]))}
     if (row["ok"] and row.get("kind") == "txn" and mv
             and not (row.get("side") or "")):
         # the amount is real but its DIRECTION could not be derived (a page-start

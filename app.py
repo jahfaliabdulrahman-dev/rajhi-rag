@@ -297,6 +297,9 @@ footer { direction: ltr; }
 .ticker.prose::before { content: "●"; color: var(--color-accent); font-size: .72rem;
                         margin-inline-end: 8px; }
 .ticker p { margin: 0 !important; }
+/* أثناء القراءة يغطّي شريطُ التقدّم الخانةَ بطبقةٍ شفّافة فيظهر النصُّ القديمُ باهتًا تحته
+   (ملاحظةُ المالك 2026-12-02) ⇒ يُخفى النصُّ ما دام المتتبّعُ ظاهرًا. */
+.ticker.block:has(> [data-testid="status-tracker"]:not(.hide)) .ticker.prose { visibility: hidden; }
 
 /* ————— الجدول ————— */
 .ledger-table table { font-variant-numeric: tabular-nums; }
@@ -438,9 +441,17 @@ def _kpi_html(n_rows: int, n_clean: int, n_susp: int, last_bal) -> str:
 
 def _kpi_of(rows: list[dict]) -> str:
     """بطاقاتُ الأرقام من صفوف العرض — **عدٌّ واحد** تقرؤه القراءةُ و«جرّب الآن» معًا."""
-    n_ok = sum(1 for r in rows if r["ok"])
+    # **سطرُ الإجماليات ليس «مشبوهًا» (ملاحظةُ المالك 2026-12-02):** لا فرقَ رصيدٍ فيه فليس حركة.
+    n_susp = _n_suspect(rows)
     last_bal = next((r["balance"] for r in reversed(rows) if r["balance"] is not None), None)
-    return _kpi_html(len(rows), n_ok, len(rows) - n_ok, last_bal)
+    return _kpi_html(len(rows), sum(1 for r in rows if r["ok"]), n_susp, last_bal)
+
+
+def _n_suspect(rows: list[dict]) -> int:
+    """صفوفٌ خالفت السلسلة **وهي حركة** — سطرُ الإجماليات المقروء صفًّا يُستثنى (`render.is_non_movement`)."""
+    from statement_qa.render import is_non_movement   # noqa: PLC0415
+
+    return sum(1 for r in rows if not r["ok"] and not is_non_movement(r))
 
 
 def _date_cell(r: dict) -> str:
@@ -503,9 +514,9 @@ def filter_rows(column: str = "", value: str = "",
     col = (column or "كل الأعمدة").strip()
     q = (value or "").strip()
     if (date_from or "").strip() and not _date_arg(date_from):
-        _filter_warning(f"تاريخُ البداية «{date_from}» غيرُ مفهوم — لم يُطبَّق فلترُ التاريخ (YYYY-MM-DD).")
+        _filter_warning(f"تاريخُ البداية «{date_from}» غيرُ مفهوم — اكتبه هكذا: 2013/11/01 أو 01/11/2013.")
     if (date_to or "").strip() and not _date_arg(date_to):
-        _filter_warning(f"تاريخُ النهاية «{date_to}» غيرُ مفهوم — لم يُطبَّق فلترُ التاريخ (YYYY-MM-DD).")
+        _filter_warning(f"تاريخُ النهاية «{date_to}» غيرُ مفهوم — اكتبه هكذا: 2013/11/30 أو 30/11/2013.")
     df_from = _date_arg(date_from)
     df_to = _date_arg(date_to)
 
@@ -541,11 +552,46 @@ def _filter_warning(text: str) -> None:
         pass
 
 
-def _date_arg(text: str) -> str:
-    """تاريخُ فلترٍ من نصّ → ISO أو `""`؛ ونصٌّ غيرُ مفهوم يعني «لا فلترَ زمنيّ» (والحقلُ يعلن صيغته)."""
-    from statement_qa.contract_rows import normalize_date
+#: يومٌ/شهرٌ/سنة كما يكتبه الناس (`1/11/2013` · `01-11-2013`) — يُعاد ترتيبُه فقط ثمّ يُقرأ بالقارئ الواحد.
+_DMY = re.compile(r"^\s*(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})\s*$")
+#: سنةٌ/شهرٌ/يوم بخاناتٍ مفردة (`2013/11/1`) — تُكمَّل أصفارُها فقط.
+_YMD = re.compile(r"^\s*(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})\s*$")
 
-    return normalize_date(text)[0]
+
+def _date_arg(text: str) -> str:
+    """تاريخُ فلترٍ **كتبه الزائر** → ISO أو `""`؛ ونصٌّ غيرُ مفهوم يعني «لا فلترَ زمنيّ» مع تنبيه.
+
+    **العِلّة (ملاحظةُ المالك 2026-12-02 · مقيسة في المتصفّح):** منتقي التاريخ (`gr.DateTime`) كان يرفض
+    بصمتٍ ما يكتبه الزائرُ بالشكل الذي يراه في الجدول (`2013/11/01`) — فلا يُرسَل شيءٌ ولا يتغيّر الجدول.
+    فصارت الخانةُ نصًّا يقبل الأشكالَ الشائعة، **والقراءةُ تبقى بالقارئ الواحد** (`normalize_date`):
+    هنا إعادةُ ترتيبٍ وتكميلُ أصفارٍ فقط، لا قارئٌ ثانٍ.
+    """
+    from statement_qa.contract_rows import normalize_date, to_ascii_digits
+
+    raw = to_ascii_digits(str(text or "")).strip()
+    if m := _DMY.match(raw):
+        raw = f"{m.group(3)}/{int(m.group(2)):02d}/{int(m.group(1)):02d}"
+    elif m := _YMD.match(raw):
+        raw = f"{m.group(1)}/{int(m.group(2)):02d}/{int(m.group(3)):02d}"
+    return normalize_date(raw)[0]
+
+
+def statement_months(sess=None) -> list[str]:
+    """أشهرُ الكشف بترتيبها (`YYYY/MM`) — لاختيار شهرٍ بنقرةٍ بدل التنقّل في منتقي التاريخ."""
+    state = sess.state if isinstance(sess, Session) else {}
+    months = sorted({iso[:7].replace("-", "/") for r in state.get("rows") or [] if (iso := _row_iso(r))})
+    return months
+
+
+def month_range(month: str) -> tuple[str, str]:
+    """شهرٌ (`YYYY/MM`) ⇒ أوّلُ يومٍ وآخرُه بشكل الجدول (`YYYY/MM/DD`)؛ والفارغ ⇒ لا مدى."""
+    import calendar
+
+    m = re.match(r"^(\d{4})/(\d{2})$", (month or "").strip())
+    if not m:
+        return "", ""
+    y, mo = int(m.group(1)), int(m.group(2))
+    return f"{y}/{mo:02d}/01", f"{y}/{mo:02d}/{calendar.monthrange(y, mo)[1]:02d}"
 
 
 # Hard limits on the browser path (what-if delta #7, audit P2-3). The
@@ -780,7 +826,7 @@ def try_now(sess=None):
     if not written.get("ok") or not _load_from_ledger(sess, index=False):
         raise gr.Error(f"تعذّر بناءُ دفتر «جرّب الآن» — {written.get('message') or 'الدفترُ لا يُقرأ'}")
     rows = sess.state["rows"]
-    n_susp = sum(1 for r in rows if not r["ok"])
+    n_susp = _n_suspect(rows)
     summary = (f"**قراءةٌ مسجَّلة لا حيّة** — قرأ النظامُ هذا الكشفَ الاصطناعيّ (`{rec['source']}`) مرّةً "
                f"يوم {rec['read_on']}، ودفترُه بُني الآن في جلستك من نصٍّ في المستودع. "
                f"**بلا مفتاحٍ وبلا كلفة:** الجدولُ وتنزيلُ Excel؛ والأسئلةُ في تبويب «اسأل» بمفتاحك. "
@@ -2035,7 +2081,10 @@ def _record_qa_row(sess, res, question: str, displayed: str) -> None:
 def _loaded_view(sess=None):
     """أسطحُ الكشف (المؤشّرات · الفلترة · الجدول · الصفحات) تظهر حين يكون في الجلسة كشفٌ مقروء،
     وتختفي قبله وبعد حذفه — فلا تُعرض أسطحٌ فارغةٌ تملأ الشاشة (إعادةُ التصميم 2026-10-31)."""
-    return gr.update(visible=bool(isinstance(sess, Session) and sess.state.get("rows")))
+    has_rows = bool(isinstance(sess, Session) and sess.state.get("rows"))
+    # **وأشهرُ الكشف في قائمة «الشهر»** — تُبنى مع ظهور الأسطح (كشفٌ جديد ⇒ أشهرُه هو).
+    return (gr.update(visible=has_rows),
+            gr.update(choices=statement_months(sess) if has_rows else [], value=None))
 
 
 def _example_question(evt: gr.SelectData) -> str:
@@ -2103,9 +2152,12 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                     filter_value = gr.Textbox(
                         label="القيمة", placeholder="مثال: العمود «النوع» والقيمة «سحب»",
                         rtl=True, scale=3)
-                    # **منتقي التاريخ (مكوّنُ Gradio):** يُعيد «YYYY-MM-DD» أو لا شيء — فلا يُكتب تاريخٌ باليد.
-                    filter_from = gr.DateTime(label="من تاريخ", include_time=False, type="string", scale=2)
-                    filter_to = gr.DateTime(label="إلى تاريخ", include_time=False, type="string", scale=2)
+                    # **التاريخ نصًّا بشكل الجدول (ملاحظةُ المالك 2026-12-02):** منتقي `gr.DateTime` كان بطيئَ التنقّل
+                    # بين السنين ويرفض بصمتٍ `2013/11/01` ⇒ «الشهر» بنقرةٍ يملأ المدى، والخانتان تقبلان الأشكالَ الشائعة.
+                    filter_month = gr.Dropdown(choices=[], value=None, label="الشهر", scale=2,
+                                               allow_custom_value=False)
+                    filter_from = gr.Textbox(label="من تاريخ", placeholder="2013/11/01", scale=2)
+                    filter_to = gr.Textbox(label="إلى تاريخ", placeholder="2013/11/30", scale=2)
                     filter_clear = gr.Button("مسح", size="sm", scale=1)
                 # **الجدولُ في عرض صندوقه (خيارا المكتبة `column_widths` و`wrap`):** حصصُ الأعمدة من `render.column_widths`
                 # والبيانُ يلتفّ — قِيس قبلُ ١٥٧٣ في ١٤٧٢ (تمريرٌ جانبيٌّ دائم)، وبعدُ ١٣٧٤ في ١٣٧٦ على عرض ١٤٤٠.
@@ -2129,16 +2181,21 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
             # واحدة، و`always_last` سلوكُ `.change` القائم: آخرُ قيمةٍ كُتبت تُطبَّق دائمًا. ومنتقي التاريخ
             # لا حدثَ `input` له في هذا الإصدار (مقيس) ⇒ `change` وحدَه.
             _filter_triggers = [filter_col.input, filter_col.change, filter_value.input, filter_value.change,
-                                filter_from.change, filter_to.change]
+                                filter_from.submit, filter_from.blur, filter_to.submit, filter_to.blur]
             gr.on(_filter_triggers, filter_rows,
                   inputs=_filter_inputs + [sess_state], outputs=table, trigger_mode="always_last",
                   api_name="filter_rows",
                   api_description="يفلتر جدولَ كشف الجلسة: عمودٌ وقيمة، ومدى تاريخٍ بصيغة YYYY-MM-DD. "
                                   "والقيمُ الفارغة تُعيد الجدولَ كلَّه.")
-            filter_clear.click(lambda s: ("كل الأعمدة", "", None, None, filter_rows("", sess=s)),
+            filter_clear.click(lambda s: ("كل الأعمدة", "", None, "", "", filter_rows("", sess=s)),
                                inputs=[sess_state],
-                               outputs=[filter_col, filter_value, filter_from, filter_to, table],
+                               outputs=[filter_col, filter_value, filter_month, filter_from, filter_to, table],
                                api_visibility="private")
+            # **الشهرُ يملأ المدى** (فيُطبَّق الفلترُ بحدث `change` ثمّ يُطبَّق الفلتر — ولا نقطةَ عقدٍ جديدة.
+            filter_month.input(month_range, inputs=filter_month, outputs=[filter_from, filter_to],
+                               api_visibility="private"
+                               ).then(filter_rows, inputs=_filter_inputs + [sess_state], outputs=table,
+                                      api_visibility="private")
             pdf_in.change(lambda f: gr.update(interactive=bool(f)),
                           inputs=pdf_in, outputs=btn, api_visibility="private")
             delete_ack.change(lambda v: gr.update(interactive=bool(v)),
@@ -2203,13 +2260,13 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                       outputs=statement_outputs, show_progress_on=[ticker], api_name="process_pdf",
                       api_description="يقرأ كشفَ PDF بمفتاح OpenRouter الخاصّ بالزائر (يُرفض بلا مفتاحٍ "
                                       "على السطح العامّ) ويبني دفترَ الجلسة."
-                      ).then(_loaded_view, inputs=[sess_state], outputs=loaded, api_visibility="private")
+                      ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private")
             # **«جرّب الآن»:** ومعه مسحُ أسطح السؤال (كشفٌ آخر ⇒ لا سؤالَ من القديم).
             try_btn.click(try_now, inputs=[sess_state], outputs=statement_outputs,
                           show_progress_on=[ticker], api_name="try_now",
                           api_description="«جرّب الآن»: الكشفُ الاصطناعيّ وقراءتُه المسجَّلة في جلستك، "
                                           "بلا مفتاحٍ وبلا كلفة (السطحُ العامّ وحده)."
-                          ).then(_loaded_view, inputs=[sess_state], outputs=loaded, api_visibility="private")
+                          ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private")
             try_btn.click(_reset_qa_surfaces, inputs=[sess_state], outputs=[chat, src, raw, raw_note],
                           show_progress="hidden", api_visibility="private"
                           ).then(lambda: gr.update(visible=False), outputs=evidence, api_visibility="private")
@@ -2217,7 +2274,7 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                 delete_note, ticker, table, kpi, gallery, chat, src, raw, raw_note],
                 api_name="delete_statement",
                 api_description="يحذف دفترَ هذه الجلسة ومحادثتَها وملفّاتها."
-                ).then(_loaded_view, inputs=[sess_state], outputs=loaded, api_visibility="private")
+                ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private")
         with gr.Tab("عن المشروع"):
             gr.Markdown(ABOUT, rtl=True)
     demo.load(_start_session, outputs=[sess_state], api_visibility="private")
