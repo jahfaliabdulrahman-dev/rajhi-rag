@@ -21,11 +21,11 @@ sys.path.insert(0, str(ROOT / "src"))
 ROWS = [
     {"page": 1, "date": "", "movement": None, "balance": "0.00", "side": "", "type": "",
      "desc": "الرصيد الافتتاحي", "kind": "opening", "opening": True},
-    {"page": 1, "date": "20160308", "movement": "3100.00", "balance": "17,340.00",
+    {"page": 1, "date": "20160308", "movement": "3187.43", "balance": "17,340.00",
      "side": "credit", "type": "", "desc": "ايداع الصراف الالي Cash Deposit", "kind": "txn"},
-    {"page": 1, "date": "20160309", "movement": "15000.00", "balance": "2,340.00",
+    {"page": 1, "date": "20160309", "movement": "15262.19", "balance": "2,340.00",
      "side": "debit", "type": "", "desc": "التحويل من الحساب الى حساب", "kind": "txn"},
-    {"page": 1, "date": "20160417", "movement": "16500.00", "balance": "18,840.00",
+    {"page": 1, "date": "20160417", "movement": "16713.58", "balance": "18,840.00",
      "side": "credit", "type": "", "desc": "ايداع نقدي", "kind": "txn"},
     {"page": 1, "date": "20160502", "movement": "7.00", "balance": "18,833.00",
      "side": "debit", "type": "", "desc": "رسوم", "kind": "txn"},
@@ -106,7 +106,7 @@ def test_every_listed_row_carries_its_date():
 def test_deposits_above_a_threshold_are_movements_not_balances():
     """«إيداعاتٌ أكبر من العتبة»: الإيداعُ الذي فوقها وحدَه — لا الرصيدُ الذي فوقها ولا التحويلُ الصادر."""
     out = _tools()["search_rows"].invoke({"side": "دائن", "amount_min": 15000.01})
-    assert out.startswith("1 حركة") and "16,500.00" in out and "17,340.00 —" not in out
+    assert out.startswith("1 حركة") and "16,713.58" in out and "17,340.00 —" not in out
 
 
 def test_small_movements_exclude_the_totals_line():
@@ -114,13 +114,13 @@ def test_small_movements_exclude_the_totals_line():
     out = t["search_rows"].invoke({"amount_max": 9.99})
     assert out.startswith("1 حركة") and "7.00" in out
     assert "العدد = 1" in t["count_movements"].invoke({"amount_max": 9.99})
-    assert "المجموع = 15,000.00" in t["sum_movements"].invoke({"side": "مدين", "amount_min": 10000})
+    assert "المجموع = 15,262.19" in t["sum_movements"].invoke({"side": "مدين", "amount_min": 10000})
 
 
 def test_the_highest_balance_says_it_is_a_balance_after_a_movement():
     out = _tools()["balance_extremes"].invoke({})
     assert "أعلى رصيد = 18,840.00" in out
-    assert "بتاريخ 2016-04-17" in out and "مبلغها 16,500.00" in out
+    assert "بتاريخ 2016-04-17" in out and "مبلغها 16,713.58" in out
     assert "والرصيدُ ليس مبلغَ حركة" in out
 
 
