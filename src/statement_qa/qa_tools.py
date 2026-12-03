@@ -145,6 +145,22 @@ def used_rows_from_trace(trace: list[dict]) -> list[int]:
     return sorted({no for call in trace for no in call.get("row_nos", [])})
 
 
+#: **أدواتُ الحساب:** صفوفُها هي التي **دخلت في الرقم** (جمعٌ · عدٌّ · تجميعٌ بالتاريخ) — بخلاف أدوات البحث
+#: والعرض التي يمرّ بها الوكيلُ ليجد ما يحسبه.
+COMPUTING_TOOLS = frozenset({"sum_movements", "count_movements", "group_by_date", "movement_days"})
+
+
+def computed_rows_from_trace(trace: list[dict]) -> list[int]:
+    """صفوفُ أدوات الحساب وحدها — مرتّبةً بلا تكرار (لوحةُ الأدلّة · قرارُ المالك 2026-12-02).
+
+    **لماذا:** اللوحةُ كانت تعرض الأثرَ كلَّه فيرى المستخدمُ صفوفَ بحثٍ لا علاقة لها بالجواب؛ وعرضُ
+    الاستشهاد وحده يُعيد عطبَ بروفة CP1 (جوابٌ «عبر 4 حركات» تحته ثلاثٌ استشهد بها النموذج). فالمعروضُ
+    افتراضًا = ما استشهد به ∪ ما دخل في الحساب، والأثرُ كلُّه خلف «اعرض كل ما فحصه».
+    """
+    return sorted({no for call in trace if call.get("tool") in COMPUTING_TOOLS
+                   for no in call.get("row_nos", [])})
+
+
 def citation_truth(cited, trace) -> dict:
     """**الاستشهادُ المُصرَّح به يُقابَل بالأثر — ولا يُصدَّق بلفظه** (بوّابةُ أ-٤).
 
