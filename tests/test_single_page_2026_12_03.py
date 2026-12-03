@@ -33,10 +33,10 @@ def test_needs_your_look_names_the_row_and_its_reason(public):  # noqa: F811
     assert app.needs_look_html(visitor()) == ""          # بلا كشف ⇒ لا بطاقة
 
 
-def _answer(app, sess, monkeypatch, **res_kw):
+def _answer(app, sess, monkeypatch, answer="جوابٌ مصطنع", **res_kw):
     from statement_qa import qa
 
-    res = qa.QAResult(answer="جوابٌ مصطنع", sources=[], citation_mode="typed", answer_kind="figure",
+    res = qa.QAResult(answer=answer, sources=[], citation_mode="typed", answer_kind="figure",
                       **res_kw)
     monkeypatch.setattr(qa, "answer_question", lambda *a, **k: res)
     monkeypatch.setattr(qa, "build_llm", lambda **k: object())
@@ -120,3 +120,64 @@ def test_an_answer_with_citations_but_no_trace_still_shows_them(public, monkeypa
                                       unsupported_citations=[9])
     assert list(raw["value"]["#"]) == [9]
     assert app.show_evidence_in_table(False, sess)[0]["#"].tolist() == [9]
+
+
+# ── الجولةُ الثالثة من مراجعة Gemini (2026-12-03، بعد الدمج) ──────────────────────────────────────
+
+def test_a_prose_answer_keeps_its_evidence_panel(public, monkeypatch):  # noqa: F811
+    """جوابٌ وصفيٌّ بلا أدوات: اللوحةُ تُبنى من حالة الجلسة ⇒ كانت صفوفُه تُعاد في `/answer` ولا تظهر للمستخدم."""
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    _chat, _src, raw, note = _answer(app, sess, monkeypatch, answer="انظر الصف 9 في الصفحة 1.",
+                                     cited_row_ids=[], used_row_nos=[])
+    assert list(raw["value"]["#"]) == [9]
+    body, panel_note, toggle, visible = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 1 and visible["visible"] and not toggle["visible"]
+    assert "لم تُستعمل أدواتُ الحساب" in panel_note["value"] and note["visible"]
+
+
+def test_choosing_a_month_ends_the_showing_only_badge():
+    """«اعرضها في الكشف» ثمّ اختيارُ شهر ⇒ الجدولُ صار صفوفَ الشهر، فلا تبقى شارةُ «الصفوف التي تحتاج نظرتك»."""
+    import app
+
+    deps = app.demo.config["dependencies"]
+    month = app.filter_month
+    badge_id = app.table_badge._id
+    chain_starts = [i for i, d in enumerate(deps) if [month._id, "input"] in [list(t) for t in d["targets"]]]
+    assert chain_starts, "منتقي الشهر بلا حدث"
+    # السلسلةُ تتبع `trigger_after` من أوّل حدثٍ للمنتقي حتى نهايتها
+    seen, frontier = set(chain_starts), list(chain_starts)
+    while frontier:
+        cur = frontier.pop()
+        for j, d in enumerate(deps):
+            if d.get("trigger_after") == cur and j not in seen:
+                seen.add(j)
+                frontier.append(j)
+    assert any(badge_id in deps[j]["outputs"] for j in seen), "اختيارُ الشهر لا يُطفئ الشارة"
+
+
+def test_the_cap_keeps_the_rows_the_answer_was_built_on(public, monkeypatch):  # noqa: F811
+    """فحصٌ بأكثر من سقف القائمة: الصفوفُ التي دخلت الحساب تبقى داخله ولو وقعت آخرَ الكشف (مراجعةُ Gemini، الجولة ٣)."""
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    monkeypatch.setattr(app, "_EVIDENCE_CAP", 20)
+    used = list(range(2, 54))                                # ٥٢ صفًّا فحصها البحث
+    _answer(app, sess, monkeypatch, cited_row_ids=[3], computed_row_nos=[3, 50, 51, 52], used_row_nos=used)
+    body, _note, *_ = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 4, "الملاحظةُ تقول ٤ والقائمةُ تعرض أقلّ"
+    for n in (50, 51, 52):
+        assert f"صفّ {n}</b>" in body
+
+
+def test_kpi_suspects_count_movements_only(public):  # noqa: F811
+    """صفٌّ غيرُ حركةٍ (الرصيدُ الافتتاحيّ) خالف السلسلة ⇒ لا يدخل «تحتاج نظرتك» ولا يُنقص «المطابق»."""
+    app, _visitor = public
+    rows = [{"kind": "opening", "ok": False, "balance": 100, "movement": None},
+            {"kind": "txn", "ok": True, "balance": 90, "movement": "-10.00"},
+            {"kind": "txn", "ok": False, "balance": 70, "movement": "-15.00"},
+            {"kind": "txn", "ok": False, "balance": 70, "movement": "0.00"}]   # سطرُ إجماليات: لا حركة
+    assert app._n_suspect(rows) == 1
+    html = app._kpi_of(rows)
+    assert ">2<" in html and ">1<" in html and ">-" not in html
