@@ -343,8 +343,7 @@ footer { direction: ltr; }
 .ledger-table .virtual-table-viewport { max-height: min(520px, 60vh) !important; }
 /* الجوال: الجدولُ بعرضٍ يُقرأ ويُمرَّر أفقيًّا داخل صندوقه، والمؤشّراتُ في صفّين (كانت الرابعةُ تُقصّ) */
 @media (max-width: 700px) {
-  .ledger-table .table-container { overflow-x: auto !important; }
-  .ledger-table .table-wrap { min-width: 940px; }
+  /* العرضُ الأدنى نفسُه (820) يكفي على الجوال بلا التفاف (مقيس عند 390 و414) ⇒ لا قاعدةَ أوسعَ هنا تُطيل السحب. */
   .ledger-kpi { grid-template-columns: repeat(2, 1fr); }
   .ledger-kpi .cell:nth-child(3) { border-inline-start: 0; }
   .ledger-kpi .cell:nth-child(n+3) { border-top: 1px solid var(--border-color-primary); }
@@ -520,17 +519,22 @@ def _kpi_of(rows: list[dict]) -> str:
     last_bal = next((r["balance"] for r in reversed(rows) if r["balance"] is not None), None)
     # **والعدُّ عدُّ الحركات — كشهادة القراءة فوقه** (مراجعةُ Gemini 2026-12-03): كانت البطاقةُ تقول «54 صفًّا ·
     # 53 نظيفًا · 1 مشبوه» تحت شهادةٍ تقول «53 حركة» ⇒ حسابٌ صحيحٌ لا يُفهم. الآن: حركات = مطابقة + تحتاج نظرتك.
+    n_moves = sum(1 for r in rows if _is_movement(r))
+    return _kpi_html(n_moves, n_moves - n_susp, n_susp, last_bal)
+
+
+def _is_movement(r: dict) -> bool:
+    """**تعريفٌ واحدٌ للحركة** تعدّ به البطاقاتُ و«يحتاج نظرتك» وشهادةُ القراءة (مراجعةُ Gemini، الجولة ٣):
+    صفُّ حركةٍ (لا الرصيدُ الافتتاحيّ) وليس سطرَ إجماليّاتٍ أو صفًّا مكرّرًا (`render.is_non_movement`).
+    فلا يخرج «المطابق» سالبًا ولا يزيد «تحتاج نظرتك» عن عدد الحركات لو خالف صفٌّ غيرُ حركةٍ السلسلة."""
     from statement_qa.render import is_non_movement   # noqa: PLC0415
 
-    txn = [r for r in rows if r.get("kind") == "txn" and not is_non_movement(r)]
-    return _kpi_html(len(txn), len(txn) - n_susp, n_susp, last_bal)
+    return r.get("kind", "txn") == "txn" and not is_non_movement(r)
 
 
 def _n_suspect(rows: list[dict]) -> int:
-    """صفوفٌ خالفت السلسلة **وهي حركة** — سطرُ الإجماليات المقروء صفًّا يُستثنى (`render.is_non_movement`)."""
-    from statement_qa.render import is_non_movement   # noqa: PLC0415
-
-    return sum(1 for r in rows if not r["ok"] and not is_non_movement(r))
+    """حركاتٌ خالفت السلسلة (`_is_movement`)."""
+    return sum(1 for r in rows if not r.get("ok") and _is_movement(r))
 
 def _pages_ar(n: int) -> str:
     if n == 1:
@@ -1752,12 +1756,15 @@ def _reset_qa_surfaces(sess=None):
 
 
 def _evidence_from_numbers(sess, nos: list[int], cited: set[int] | None = None,
-                           role: str = "دخلت في حساب الجواب") -> tuple[pd.DataFrame, str]:
+                           role: str = "دخلت في حساب الجواب",
+                           keep: set[int] | None = None) -> tuple[pd.DataFrame, str]:
     """Rows by their GLOBAL statement numbers — the SAME numbers the tools
     cite and the main table shows, so # stays identical across surfaces.
 
     **`cited`** (الاستشهادُ المُنوَّع): عمودٌ يُعلِّم ما استشهد به الجواب من الصفوف المعروضة، ويبقى داخل
     السقف إن قُصَّت. **و`role`** ما تقوله الملاحظةُ عن الصفوف — فلا تُسمّى استشهاداتٌ بلا أثرٍ «دخلت في الحساب».
+    **و`keep`** ما بُني عليه الجواب (المستشهَدُ به ∪ ما دخل الحساب): يبقى أوّلًا داخل السقف — وإلّا قالت الملاحظةُ
+    «4 صفوف بُني عليها الجواب» والقائمةُ ثلاثة، لو وقع الرابعُ بعد الصفّ 150 من صفوف البحث (مراجعةُ Gemini، الجولة ٣).
     """
     rows = sess.state.get("rows") or []
     by_seq = {int(r.get("seq") or idx): r for idx, r in enumerate(rows, start=1)}
@@ -1769,7 +1776,8 @@ def _evidence_from_numbers(sess, nos: list[int], cited: set[int] | None = None,
         note = (f" عُرضت أول {_EVIDENCE_CAP} من أصل "
                 f"{_n_rows_ar(len(pairs))} {role}.")
         # المُستشهَدُ به أوّلًا في القصّ ثمّ بترتيب الكشف — فلا يُقصّ ما يُعلَّم
-        pairs = sorted(sorted(pairs, key=lambda p: p[0] not in (cited or ()))[:_EVIDENCE_CAP])
+        first = (keep or set()) | (cited or set())
+        pairs = sorted(sorted(pairs, key=lambda p: p[0] not in first)[:_EVIDENCE_CAP])
     verdicts = sess.state.get("verdicts") or {}
     df = pd.DataFrame([_row_record(i, r, verdicts) for i, r in pairs])
     if cited:
@@ -1792,7 +1800,8 @@ def _typed_evidence(sess, res) -> tuple[pd.DataFrame, str]:
     """
     cited = set(res.cited_row_ids or [])
     if res.used_row_nos:
-        df, note = _evidence_from_numbers(sess, res.used_row_nos, cited=cited)
+        df, note = _evidence_from_numbers(sess, res.used_row_nos, cited=cited,
+                                          keep=set(getattr(res, "computed_row_nos", None) or []))
     else:
         df, note = _evidence_from_numbers(sess, res.cited_row_ids, role="استشهد بها الجواب")
     if getattr(res, "unsupported_citations", None):
@@ -1962,11 +1971,29 @@ def ask_followup(history, api_key: str = "", sess=None):
     if mode in ("typed", "tools"):
         # **نقطةُ `/answer` تُعيد الأثرَ كلَّه كما كانت** (عقدُ المحرّك · مراجعةُ Gemini 2026-12-03)، ومعه عمودُ
         # «بُني عليه الجواب» ⇒ الواجهةُ (Gradio اليوم وReact غدًا) تختار «ما بُني عليه» أو «كلَّ ما فحصه» محليًّا.
-        df, note = _typed_evidence(sess, res) if mode == "typed" else _evidence_from_numbers(sess, res.used_row_nos)
+        df, note = (_typed_evidence(sess, res) if mode == "typed" else
+                    _evidence_from_numbers(sess, res.used_row_nos,
+                                           keep=set(getattr(res, "computed_row_nos", None) or [])))
         _store_evidence_views(sess, res, df, note)
         return history, sources_md, _evidence_table(df), _note_update(note)
-    return (history, sources_md,
-            _evidence_table(_evidence_rows(sess, res.answer, res.sources)), _hide_note())
+    # **جوابٌ نصّيٌّ بلا أدوات** (مراجعةُ Gemini، الجولة ٣): اللوحةُ المرئيّةُ تُبنى من حالة الجلسة، فما لم يُحفظ هنا
+    # لا يظهر — وكانت صفوفُ هذا الجواب تختفي. تُحفظ بملاحظةٍ صادقة: لم يحسب شيئًا، وهذه صفوفٌ ذكرها أو صفحاتٌ بحث فيها.
+    df = _evidence_rows(sess, res.answer, res.sources)
+    _store_fallback_views(sess, df)
+    return history, sources_md, _evidence_table(df), _note_update(
+        (sess.state.get("evidence_views") or {}).get("shown", ""))
+
+
+FALLBACK_NOTE = "◽ لم تُستعمل أدواتُ الحساب في هذا الجواب: هذه {n} ذكرها نصُّه أو وُجدت في صفحات البحث، لا صفوفٌ حُسب منها."
+
+
+def _store_fallback_views(sess, df: pd.DataFrame) -> None:
+    """أدلّةُ الجواب النصّيّ في حالة الجلسة — العرضان واحد، فلا خانةَ «كل ما فحصه»."""
+    if df is None or df.empty or "#" not in df.columns:
+        return
+    nos = [int(n) for n in df["#"] if not (isinstance(n, float) and pd.isna(n))]
+    note = FALLBACK_NOTE.format(n=_n_rows_ar(len(nos)))
+    sess.state["evidence_views"] = {"shown": note, "all": note, "df": df, "shown_nos": nos, "all_nos": nos}
 
 
 #: عمودُ دور الصفّ في جدول الأدلّة — يقرؤه العرضُ المضغوط ويختار به.
@@ -2260,13 +2287,11 @@ _LOOK_CAP = 5
 
 def _suspect_nos(sess) -> list[int]:
     """أرقامُ الصفوف (`seq`) التي خالفت السلسلة **وهي حركة** — العدُّ نفسُه الذي تقوله شهادةُ القراءة."""
-    from statement_qa.render import is_non_movement   # noqa: PLC0415
-
     if not isinstance(sess, Session):
         return []
     rows = sess.state.get("rows") or []
     return [int(r.get("seq") or i) for i, r in enumerate(rows, start=1)
-            if not r.get("ok") and not is_non_movement(r)]
+            if not r.get("ok") and _is_movement(r)]
 
 
 def needs_look_html(sess=None) -> str:
@@ -2561,7 +2586,8 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
     filter_month.input(month_range, inputs=filter_month, outputs=[filter_from, filter_to],
                        api_visibility="private"
                        ).then(filter_rows, inputs=_filter_inputs + [sess_state], outputs=table,
-                              api_visibility="private")
+                              api_visibility="private"
+                              ).then(_table_badge, outputs=table_badge, api_visibility="private")
     # **«اعرضها في الكشف»** (القائمةُ والأدلّة): الجدولُ يعرض تلك الصفوفَ وحدَها، و«عرض الكل» يُعيده.
     look_btn.click(show_suspects_in_table, inputs=[sess_state], outputs=[table, table_badge],
                    api_visibility="private")
