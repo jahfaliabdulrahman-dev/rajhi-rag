@@ -171,7 +171,8 @@ def test_the_trace_records_the_inputs_of_every_call():
     assert [e["tool"] for e in trace] == ["sum_movements", "page_rows"], trace
     assert trace[0]["args"] == {"side": "مدين", "keyword": "رسوم", "tx_type": "",
                                 "amount": None, "page": None,
-                                "date_from": "", "date_to": ""}, trace[0]
+                                "date_from": "", "date_to": "",
+                                "amount_min": None, "amount_max": None}, trace[0]
     assert trace[1]["args"]["page"] == 1 and trace[1]["args"]["limit"] == 40
 
 

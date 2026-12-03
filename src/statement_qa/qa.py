@@ -821,6 +821,9 @@ class QAResult:
     # Global statement row numbers the TOOLS actually selected (evidence
     # backbone). None/[] when the answer came from prose (no tools ran).
     used_row_nos: list[int] | None = None
+    #: صفوفُ **أدوات الحساب** من الأثر (`qa_tools.computed_rows_from_trace`) — جزءٌ من `used_row_nos`:
+    #: ما دخل في الرقم، لا ما مرّ به البحث. تقرؤه لوحةُ الأدلّة لتعرضه افتراضًا مع الاستشهاد.
+    computed_row_nos: list[int] = field(default_factory=list)
     tools_failed: bool = False
     #: **إشارةُ نوع الجواب** كما أعلنها النموذجُ في `Answer.kind` (قرار `20261014-231500`):
     #: `figure` · `not_found` · `tie` — وهي **ما يقرؤه المصحِّحُ** بدل مطابقة عبارات.
@@ -1048,6 +1051,7 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
     context = format_hits(hits)
     answer = ""
     used: list[int] = []
+    computed: list[int] = []
     tools_used: list[str] = []
     tools_failed = False
     ungrounded = False
@@ -1064,9 +1068,10 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
                 ledger_conn=ledger_conn)
             # **والقطعُ يُقرأ من سبب الانتهاء** (R124-1): `length` ⇒ الردُّ ناقص ⇒ حالةٌ مُسمّاة.
             truncated = "length" in finish
-            from statement_qa.qa_tools import used_rows_from_trace
+            from statement_qa.qa_tools import computed_rows_from_trace, used_rows_from_trace
 
             used = used_rows_from_trace(trace)
+            computed = computed_rows_from_trace(trace)
             tools_used = _tool_names(trace)
             # **والبوّابةُ تقرأ الجوابَ أيضًا (R104-1 · البند ①):** الشرطُ الثاني لا يسأل عن صيغةِ
             # السؤال — مبلغٌ في **الجواب** بلا **نداءِ أداة** ⇒ توجيهٌ ثمّ رفض. **وحدُّه:** `_tool_was_used`
@@ -1088,6 +1093,7 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
                 used2 = used_rows_from_trace(trace2)
                 if used2 or _tool_was_used(trace2):
                     answer, used = answer2, used2
+                    computed = computed_rows_from_trace(trace2)
                     tools_used = _tool_names(trace2)
                     trace, parsed, mode = trace2, parsed2, mode2   # الوضعُ يتبع الجوابَ المُعتمَد
                 else:
@@ -1107,7 +1113,7 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
             limit_hit = True
             tools_failed = True
             parsed, mode = None, "prose"
-            used, tools_used = [], []
+            used, tools_used, computed = [], [], []
             answer = ("لم أصل إلى جوابٍ ضمن حدّ الخطوات المسموح لهذا السؤال، "
                       "ولن أعرض رقمًا لم يُحسَب — أعد صياغة السؤال أو جزّئه.")
         except Exception as exc:
@@ -1148,6 +1154,7 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
             # **وسقوطٌ بلا حسابٍ وقع أصلًا** (مهلةُ مزوّد · عطبٌ): يُصفَّران كما كانا، لأنّهما لم
             # يُحسبا شيئًا (وقاعدةُ «من لا أثرَ له لا نوعَ له» قائمة).
             used = []
+            computed = []
             tools_used = []
     # **والاستشهادُ من النوع يُقابَل بالأثر** (بوّابةُ أ-٤): كلُّ استشهادٍ بلا شاهدٍ يُسمّى باسمه
     from statement_qa.qa_tools import citation_truth
@@ -1168,6 +1175,7 @@ def _answer_one(store, question: str, rows, chunks, llm, k: int,
                               ("chunk_id", "page", "row_start", "row_end")}
                              for h in hits],
                     used_row_nos=used,
+                    computed_row_nos=computed,
                     tools_used=tools_used,
                     tools_failed=tools_failed,
                     ungrounded=ungrounded,

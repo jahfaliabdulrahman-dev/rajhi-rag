@@ -1,0 +1,122 @@
+"""المرحلةُ ٢ من مراجعة الواجهة (النموذجُ الذي أقرّه المالك 2026-12-03) — كلُّ سلوكٍ جديدٍ يحرسه ضابط.
+
+١. صفحةٌ واحدة: الكشفُ والمحادثةُ جنبًا إلى جنب، بلا تبويبات.
+٢. «يحتاج نظرتك»: الصفوفُ المخالفةُ بسببها، وزرٌّ يعرضها في الجدول.
+٣. لوحةُ الأدلّة (قرارُ المالك 2026-12-02): ما استشهد به الجوابُ ∪ ما دخل في الحساب افتراضًا،
+   والأثرُ كلُّه خلف «اعرض كل ما فحصه».
+"""
+from __future__ import annotations
+
+import pathlib
+
+from test_try_now import public  # noqa: F401 — السطحُ العامّ بفخّ الشبكة
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def test_the_page_has_no_tabs_and_puts_the_table_beside_the_chat():
+    app = (ROOT / "app.py").read_text(encoding="utf-8")
+    assert "gr.Tabs()" not in app and "gr.Tab(" not in app
+    assert 'elem_classes=["pane", "pane-table"]' in app and 'elem_classes=["pane", "pane-chat"]' in app
+    assert app.index('"pane-table"') < app.index('"pane-chat"') < app.index("xlsx_btn = gr.Button")
+
+
+def test_needs_your_look_names_the_row_and_its_reason(public):  # noqa: F811
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    assert app._suspect_nos(sess) == [22]
+    body = app.needs_look_html(sess)
+    assert "صفّ 22" in body and "12,327.49" in body and "فرقَ الرصيد" in body
+    table, badge = app.show_suspects_in_table(sess)
+    assert list(table["#"]) == [22] and "تحتاج نظرتك" in badge["value"]
+    assert app.needs_look_html(visitor()) == ""          # بلا كشف ⇒ لا بطاقة
+
+
+def _answer(app, sess, monkeypatch, **res_kw):
+    from statement_qa import qa
+
+    res = qa.QAResult(answer="جوابٌ مصطنع", sources=[], citation_mode="typed", answer_kind="figure",
+                      **res_kw)
+    monkeypatch.setattr(qa, "answer_question", lambda *a, **k: res)
+    monkeypatch.setattr(qa, "build_llm", lambda **k: object())
+    monkeypatch.setattr(app, "build_index", lambda _chunks: object())   # لا نموذجَ تضمينٍ في الضابط
+    history, _q, sess = app.prepare_ask("سؤال", [], sess)
+    return app.ask_followup(history, "sk-or-test", sess)
+
+
+def test_the_evidence_shows_what_built_the_answer_and_folds_the_search(public, monkeypatch):  # noqa: F811
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    # جمعَ الحسابُ ٤ صفوف واستشهد النموذجُ بثلاث (وأحدُها بلا شاهد)، ومرّ البحثُ بستّةٍ أخرى
+    _chat, _src, raw, note = _answer(app, sess, monkeypatch, cited_row_ids=[7, 20, 30],
+                                     computed_row_nos=[7, 20, 30, 35], unsupported_citations=[41],
+                                     used_row_nos=[2, 3, 4, 5, 6, 7, 8, 20, 30, 35])
+    df = raw["value"]
+    # **عقدُ `/answer`:** الأثرُ كلُّه كما كان، ومعه عمودُ «بُني عليه الجواب» (مراجعةُ Gemini 2026-12-03)
+    assert len(df) == 10 and app.BUILT_COL in df.columns
+    built = [int(n) for n, b in zip(df["#"], df[app.BUILT_COL]) if b]
+    assert built == [7, 20, 30, 35], "ما دخل في الحساب يُعلَّم كلُّه (بروفةُ CP1)"
+    # **والواجهةُ** تعرض المبنيَّ عليه افتراضًا — وتحذيرُ الاستشهاد بلا شاهد لا يسقط منها (بوّابة أ-٤)
+    body, shown_note, toggle, visible = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 4 and visible["visible"]
+    assert "اعرض كل ما فحصه" in shown_note["value"] and "صف 41" in shown_note["value"]
+    assert toggle["visible"] and "10 صفوف" in toggle["label"]
+    body_all, all_note, *_ = app.evidence_panel(True, sess)
+    assert body_all.count("<li>") == 10 and "صف 41" in all_note["value"]
+    table, badge = app.show_evidence_in_table(False, sess)
+    assert list(table["#"]) == [7, 20, 30, 35] and badge["visible"]
+    assert len(app.show_evidence_in_table(True, sess)[0]) == 10
+
+
+def test_when_nothing_is_hidden_there_is_no_toggle(public, monkeypatch):  # noqa: F811
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    _answer(app, sess, monkeypatch, cited_row_ids=[7], computed_row_nos=[7, 20], used_row_nos=[7, 20])
+    body, _note, toggle, _vis = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 2 and not toggle["visible"]
+
+
+def test_computed_rows_come_from_the_computing_tools_only():
+    from statement_qa.qa_tools import computed_rows_from_trace
+
+    trace = [{"tool": "search_rows", "row_nos": [1, 2, 3]},
+             {"tool": "sum_movements", "row_nos": [3, 9]},
+             {"tool": "count_movements", "row_nos": [9, 11]}]
+    assert computed_rows_from_trace(trace) == [3, 9, 11]
+    # page_summary تجمع الصفحةَ كلَّها ⇒ صفوفُها كلُّها بُني عليها (مراجعةُ Gemini)
+    assert computed_rows_from_trace([{"tool": "page_summary", "row_nos": [1, 2, 3, 4]}]) == [1, 2, 3, 4]
+    # سؤالُ قائمةٍ بلا حساب ⇒ آخرُ قائمةٍ غيرِ فارغة هي الجواب
+    lists = [{"tool": "search_rows", "row_nos": [5, 6]}, {"tool": "search_rows", "row_nos": [8, 9, 10]},
+             {"tool": "search_rows", "row_nos": []}]
+    assert computed_rows_from_trace(lists) == [8, 9, 10]
+
+
+def test_the_evidence_list_is_readable_beside_the_chat():
+    """الجدولُ الكامل بعشرة أعمدةٍ لا يُقرأ في عمودٍ ضيّق ⇒ قائمةٌ مضغوطةٌ برقم الصفّ وتاريخه وبيانه ومبلغه."""
+    import pandas as pd
+    import app
+
+    df = pd.DataFrame([{"#": 4, "استشهد به الجواب": "✓", "التاريخ": "2026/01/03", "الوصف": "سداد فاتورة",
+                        "مدين": "733.43", "دائن": "", "الحالة": "✓"},
+                       {"#": 9, "استشهد به الجواب": "", "التاريخ": "2026/01/08", "الوصف": "<b>x</b>",
+                        "مدين": "", "دائن": "190.03", "الحالة": "⚠ مشبوه"}])
+    out = app.evidence_list_html(df)
+    assert "nan" not in app.evidence_list_html(df.assign(دائن=[float("nan"), "190.03"]))
+    assert "صفّ 4" in out and "733.43 مدين" in out and "190.03 دائن" in out
+    assert out.count('class="cited"') == 1 and 'class="flag"' in out
+    assert "<b>x</b>" not in out, "نصُّ البيان يُهرَّب"
+    assert app.evidence_list_html(pd.DataFrame()) == "" and app.evidence_list_html(None) == ""
+
+
+def test_an_answer_with_citations_but_no_trace_still_shows_them(public, monkeypatch):  # noqa: F811
+    """**مقيسٌ في CI (الفاحصُ الثابت 2026-12-03):** فرعُ «بلا أثر» كان يقرأ اسمًا غيرَ معرَّف ⇒ انهيار."""
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    _chat, _src, raw, _note = _answer(app, sess, monkeypatch, cited_row_ids=[9], used_row_nos=[],
+                                      unsupported_citations=[9])
+    assert list(raw["value"]["#"]) == [9]
+    assert app.show_evidence_in_table(False, sess)[0]["#"].tolist() == [9]

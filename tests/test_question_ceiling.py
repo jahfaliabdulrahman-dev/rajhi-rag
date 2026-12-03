@@ -114,7 +114,7 @@ def test_the_user_never_sees_the_librarys_english_note():
     shown = render.answer_text(res, page_of={}, verdicts={})
 
     assert "Model call limits" not in shown, shown[:200]
-    assert "حدّ الخطوات" in shown, shown[:200]
+    assert "لم أستطع حساب هذا السؤال" in shown, shown[:200]   # رسالةٌ بلغة المستخدم (2026-12-02)
     assert res.limit_hit is True, "بلوغُ الحدّ ليس حالةً مُسمّاةً في النتيجة"
     ceiling = question_ceiling(question)
     assert model.calls <= ceiling, f"{model.calls} نداءً خارج السقف المشتقّ {ceiling}"

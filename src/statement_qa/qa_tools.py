@@ -145,6 +145,34 @@ def used_rows_from_trace(trace: list[dict]) -> list[int]:
     return sorted({no for call in trace for no in call.get("row_nos", [])})
 
 
+#: **أدواتُ الحساب:** صفوفُها هي التي **دخلت في الرقم** (جمعٌ · عدٌّ · تجميعٌ بالتاريخ) — بخلاف أدوات البحث
+#: والعرض التي يمرّ بها الوكيلُ ليجد ما يحسبه.
+COMPUTING_TOOLS = frozenset({"sum_movements", "count_movements", "group_by_date", "movement_days",
+                             # **ومراجعةُ Gemini (2026-12-03):** `page_summary` تجمع صفوفَ الصفحة كلَّها ولا تُري
+                             # النموذجَ إلا أوّلَها وآخرَها (عطبُ CP1 بعينه لو طُويت)؛ والأدواتُ الحتميّة بصفٍّ أو صفّين
+                             # (`balance_extremes` · `closing_balance` · `balance_on` · `statement_period`) شاهدُها هو الرقم.
+                             "page_summary", "balance_extremes", "closing_balance", "balance_on",
+                             "statement_period"})
+#: **أدواتُ القوائم:** حين لا تعمل أداةُ حساب، فآخرُ قائمةٍ أعادها الوكيلُ **هي** الجواب («اعرض الحركات الأكبر من…»).
+LISTING_TOOLS = frozenset({"search_rows", "page_rows"})
+
+
+def computed_rows_from_trace(trace: list[dict]) -> list[int]:
+    """صفوفُ أدوات الحساب وحدها — مرتّبةً بلا تكرار (لوحةُ الأدلّة · قرارُ المالك 2026-12-02).
+
+    **لماذا:** اللوحةُ كانت تعرض الأثرَ كلَّه فيرى المستخدمُ صفوفَ بحثٍ لا علاقة لها بالجواب؛ وعرضُ
+    الاستشهاد وحده يُعيد عطبَ بروفة CP1 (جوابٌ «عبر 4 حركات» تحته ثلاثٌ استشهد بها النموذج). فالمعروضُ
+    افتراضًا = ما استشهد به ∪ ما دخل في الحساب، والأثرُ كلُّه خلف «اعرض كل ما فحصه».
+    """
+    rows = {no for call in trace if call.get("tool") in COMPUTING_TOOLS for no in call.get("row_nos", [])}
+    if not rows:
+        # **سؤالُ قائمةٍ بحتة** (مراجعةُ Gemini): بلا حساب، آخرُ قائمةٍ غيرِ فارغة هي الجواب — لا «بحثٌ عابر».
+        lists = [c for c in trace if c.get("tool") in LISTING_TOOLS and c.get("row_nos")]
+        if lists:
+            rows = set(lists[-1]["row_nos"])
+    return sorted(rows)
+
+
 def citation_truth(cited, trace) -> dict:
     """**الاستشهادُ المُصرَّح به يُقابَل بالأثر — ولا يُصدَّق بلفظه** (بوّابةُ أ-٤).
 
@@ -269,8 +297,10 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         annotate_types(rows)
         footers = _L.read_footers(conn) if footers is None else footers
     numbered = _number_rows(rows or [])
+    # **وسطرُ الإجماليات المقروء صفًّا ليس حركة** (فرقُ رصيده صفر — `render.is_non_movement`، وهو حكمُ
+    # ملفّ Excel نفسه «لا حركة فيه»): كان يدخل «أقلّ حركة» والعدَّ بمبلغ صفر (ملاحظةُ المالك 2026-12-02).
     movements = [r for r in numbered if r.get("kind") == "txn"
-                 and r.get("movement") is not None]
+                 and r.get("movement") is not None and _dec(r.get("movement")) != 0]
     #: **المدى الزمنيّ للكشف** — يُحسب مرّةً من الصفوف، وتستعمله أدواتُ الزمن الثلاثُ برسالةٍ واحدة
     #: («خارج مدّة الكشف + المدّة + سندها») فلا تختلف صياغةُ الحدّ بين أداةٍ وأخرى.
     dated = [(iso, r) for r in numbered if (iso := _iso_date(r))]
@@ -376,7 +406,10 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         """
         move = _m(r["movement"]) if r.get("movement") is not None else "—"
         bal = _m(r["balance"]) if r.get("balance") is not None else "—"
-        return (f"{_ref(r)}: [{r.get('type') or 'غير مصنّف'}] "
+        # **والتاريخُ في السطر (ملاحظةُ المالك 2026-12-02):** كان السطرُ بلا تاريخ ⇒ قال الوكيلُ عن صفٍّ
+        # مؤرَّخٍ «بلا تاريخٍ مطبوع»، وأخذ تاريخَ صفٍّ آخر من رقمٍ هجريٍّ في صدر وصفه. فالتاريخُ الميلاديُّ يُذكر صريحًا.
+        when = _iso_date(r) or "بلا تاريخ"
+        return (f"{_ref(r)} بتاريخ {when}: [{r.get('type') or 'غير مصنّف'}] "
                 f"{_SIDE_AR.get(r.get('side') or '', 'غير محسوم')} {move}"
                 f" → الرصيد {bal} — {_desc(r)[:_ROW_DESC_LEN]}")
 
@@ -411,8 +444,11 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
     def _filtered(side: str = "الكل", keyword: str = "", tx_type: str = "",
                   amount=None, page: int | None = None,
                   base: list[dict] | None = None,
-                  date_from: str | None = None, date_to: str | None = None) -> list[dict]:
+                  date_from: str | None = None, date_to: str | None = None,
+                  amount_min=None, amount_max=None) -> list[dict]:
         kw = (keyword or "").strip()
+        lo = _parse_amount_arg(amount_min)
+        hi = _parse_amount_arg(amount_max)
         kw_norm = norm_ar(kw)
         tt = (tx_type or "").strip()
         amt = _parse_amount_arg(amount)
@@ -437,6 +473,12 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
             mv = _dec(r.get("movement"))
             if amt is not None and (mv is None or mv.quantize(Decimal("0.01")) != amt):
                 continue
+            # **حدٌّ أدنى/أعلى للمبلغ (ملاحظةُ المالك 2026-12-02):** «إيداعاتٌ أكبر من ٢٠ ألفًا» و«حركاتٌ أقلّ
+            # من ١٠ ريالات» لم تكن لهما أداة ⇒ بلغ الوكيلُ حدَّ الخطوات، أو قدّم رصيدًا على أنه إيداع.
+            if lo is not None and (mv is None or mv < lo):
+                continue
+            if hi is not None and (mv is None or mv > hi):
+                continue
             if d_from or d_to:
                 iso = _iso_date(r)
                 if not iso:                       # صفٌّ بلا تاريخٍ لا يُنسب إلى مدى
@@ -446,7 +488,7 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
             out.append(r)
         return out
 
-    def _filter_note(side, keyword, tx_type, amount) -> str:
+    def _filter_note(side, keyword, tx_type, amount, amount_min=None, amount_max=None) -> str:
         bits = [f"الاتجاه={side or 'الكل'}"]
         if (tx_type or "").strip():
             bits.append(f"النوع يحتوي '{tx_type.strip()}'")
@@ -454,13 +496,18 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
             bits.append(f"الوصف يحتوي '{keyword.strip()}'")
         if amount not in (None, ""):
             bits.append(f"المبلغ={amount}")
+        if amount_min not in (None, ""):
+            bits.append(f"المبلغ ≥ {amount_min}")
+        if amount_max not in (None, ""):
+            bits.append(f"المبلغ ≤ {amount_max}")
         return " | ".join(bits)
 
     @_tool
     def sum_movements(side: str = "الكل", keyword: str = "", tx_type: str = "",
                       amount: float | None = None, *,
                       page: int | None = None,
-                      date_from: str = "", date_to: str = "") -> str:
+                      date_from: str = "", date_to: str = "",
+                      amount_min: float | None = None, amount_max: float | None = None) -> str:
         """اجمع مبالغ الحركات. side: الاتجاه فقط — "مدين" أو "دائن" أو "الكل".
         tx_type: نوع العملية — "سحب صراف آلي" / "تحويل صادر" / "تحويل وارد" /
         "إيداع نقدي (صراف آلي)" / "مشتريات (نقاط بيع)" / "فواتير ومدفوعات سداد".
@@ -468,6 +515,8 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         page: صفحةٌ واحدة — جمعُ حركاتِها وحدَها (مثال: sum_movements(page=486)).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD) — مثال: sum_movements(tx_type="سحب صراف آلي", date_from="2026-03-01", date_to="2026-03-31").
         تنبيه: «مدين» تعني أي حركة صادرة وليست «سحب صراف آلي» — للأنواع استخدم tx_type.
+        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
+        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
         مثال: sum_movements(tx_type="تحويل صادر") أو sum_movements(tx_type="سحب صراف آلي", amount=1000).
 
         **و`page` معامَلٌ لفظيٌّ وحدَه** (`page=`) — فالنداءُ الموضعيُّ القديم لا يتغيّر معناه (كما في
@@ -483,13 +532,16 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         if page is not None and (msg := _unread_reply(page)):
             _record("sum_movements", [], {"side": side, "keyword": keyword, "tx_type": tx_type,
                                           "amount": amount, "page": page,
-                                          "date_from": date_from, "date_to": date_to})
+                                          "date_from": date_from, "date_to": date_to,
+                                          "amount_min": amount_min, "amount_max": amount_max})
             return msg
         sel = _filtered(side, keyword, tx_type, amount, page,
-                        date_from=date_from, date_to=date_to)
+                        date_from=date_from, date_to=date_to,
+                        amount_min=amount_min, amount_max=amount_max)
         _record("sum_movements", sel, {"side": side, "keyword": keyword, "tx_type": tx_type,
                                        "amount": amount, "page": page,
-                                       "date_from": date_from, "date_to": date_to})
+                                       "date_from": date_from, "date_to": date_to,
+                                       "amount_min": amount_min, "amount_max": amount_max})
         if not sel:
             # **ولفظُ الفراغ يتبع السؤال:** سؤالٌ بلا تاريخٍ لا يُنطَق فيه بمدّة (R130-1 يمنع دعوى
             # الغياب عن بُعدٍ لم يُسأل)؛ وسؤالٌ بمدىً يُجاب بحدِّه: خارج المدّة أو لا مطابقة.
@@ -520,10 +572,13 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
     def count_movements(side: str = "الكل", keyword: str = "", tx_type: str = "",
                         amount: float | None = None, date_encoding: str = "",
                         printed_date_encoding: str = "",
-                        date_from: str = "", date_to: str = "") -> str:
+                        date_from: str = "", date_to: str = "",
+                        amount_min: float | None = None, amount_max: float | None = None) -> str:
         """عدّ الحركات (بلا جمع مبالغ). نفس فلاتر sum_movements:
         side (اتجاه) | tx_type (النوع) | keyword (وصف) | amount (مبلغ بالريال).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD).
+        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
+        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
 
         **معيارا التاريخ (لا تخلطهما):**
         ① `date_encoding` يعدّ بحسب **حقل التاريخ المخزَّن** (النظاميّ): `"arabic_ind"`
@@ -542,7 +597,8 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         d_to = _parse_date_arg(date_to, "date_to")
         sel = _filtered(side, keyword, tx_type, amount,
                         base=(numbered if by_date else None),
-                        date_from=date_from, date_to=date_to)
+                        date_from=date_from, date_to=date_to,
+                        amount_min=amount_min, amount_max=amount_max)
         if date_encoding:
             sel = [r for r in sel if _stored_date_encoding(r) == date_encoding]
         if printed_date_encoding:
@@ -550,8 +606,9 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         _record("count_movements", sel, {"side": side, "keyword": keyword, "tx_type": tx_type,
                                          "amount": amount, "date_encoding": date_encoding,
                                          "printed_date_encoding": printed_date_encoding,
-                                         "date_from": date_from, "date_to": date_to})
-        note = _filter_note(side, keyword, tx_type, amount)
+                                         "date_from": date_from, "date_to": date_to,
+                                         "amount_min": amount_min, "amount_max": amount_max})
+        note = _filter_note(side, keyword, tx_type, amount, amount_min, amount_max)
         if date_encoding:
             note = f"{note} | ترميزُ التاريخ المخزَّن = {date_encoding}"
         if printed_date_encoding:
@@ -563,6 +620,15 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
             return _empty_result(d_from, d_to, len(undated_rows))
         return (f"العدد = {len(sel)} {'صفًّا' if by_date else 'حركة'} "
                 f"(الفلتر: {note})" + _unread_note())
+
+    def _after(r: dict) -> str:
+        """ما الذي أوصل إلى هذا الرصيد: التاريخ والحركة — **الرصيدُ رصيدٌ بعد الحركة، لا مبلغُها.**"""
+        when = _iso_date(r) or "بلا تاريخ"
+        if r.get("kind") == "opening" or r.get("movement") in (None, ""):
+            return f"بتاريخ {when}، رصيدٌ مرحَّل/افتتاحيّ لا حركة"
+        side = _SIDE_AR.get(r.get("side") or "", "غير محسوم")
+        return (f"بتاريخ {when}، وهو الرصيدُ بعد حركة {side} مبلغها {_m(r['movement'])} "
+                f"[{r.get('type') or 'غير مصنّف'}] — والرصيدُ ليس مبلغَ حركة")
 
     @_tool
     def balance_extremes() -> str:
@@ -591,8 +657,10 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         _record("balance_extremes", [hi, lo], {})
         tail = (f" · و{unparsed} رصيدًا غيرُ مقروء لم يُدخَل في المقارنة (لم يُخمَّن رقمُه)"
                 if unparsed else "")
-        return (f"أعلى رصيد = {_m(hi['balance'])} {_ref(hi)}"
-                f" | أدنى رصيد = {_m(lo['balance'])} {_ref(lo)}{tail}" + _unread_note())
+        # **الرصيدُ ليس حركة (ملاحظةُ المالك 2026-12-02):** قُدِّم أعلى رصيدٍ ٢٤٬٨٢٦ بعد ذلك «إيداعًا»، وإيداعُ
+        # ذلك الصفّ ٥٬٠٠٠ ⇒ يُذكر مع كلّ رصيدٍ تاريخُه والحركةُ التي أوصلت إليه، صريحًا أنّه رصيدٌ بعدها.
+        return (f"أعلى رصيد = {_m(hi['balance'])} {_ref(hi)} — {_after(hi)}"
+                f" | أدنى رصيد = {_m(lo['balance'])} {_ref(lo)} — {_after(lo)}{tail}" + _unread_note())
 
     @_tool
     def closing_balance() -> str:
@@ -704,11 +772,17 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
     @_tool
     def search_rows(keyword: str = "", tx_type: str = "", amount: float | None = None,
                     limit: int = 15, *, page: int | None = None,
-                    date_from: str = "", date_to: str = "") -> str:
+                    date_from: str = "", date_to: str = "",
+                    side: str = "الكل",
+                    amount_min: float | None = None, amount_max: float | None = None) -> str:
         """ابحث وأعد سطور الحركات المطابقة (الموقع/النوع/الاتجاه/المبلغ/الرصيد/الوصف).
         فلاتر: keyword (وصف) | tx_type (النوع) | amount (مبلغ محدد، مثال 1000) | page (صفحة واحدة).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD) — مثال: search_rows(date_from="2026-03-01", date_to="2026-03-31").
         مثال: search_rows(amount=1000) = كل الحركات بمبلغ 1000 مع أنواعها الحقيقية.
+        side: "مدين" أو "دائن" أو "الكل".
+        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
+        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
+        مثال: search_rows(side="دائن", amount_min=20000.01) = الإيداعاتُ/الحركاتُ الدائنة الأكبر من 20,000 بتواريخها.
         مثال: search_rows(page=40) = حركاتُ الصفحة ٤٠ وحدها (مرتّبةً بأرقام صفوفها).
         **و`page` معامَلٌ لفظيٌّ وحدَه** (`page=`) — فالنداءُ الموضعيُّ القديم لا يتغيّر معناه.
         **وتُسقِط غيرَ الحركة** (صفَّ الرصيد الافتتاحيّ): لِسرد الصفحة كاملةً استعمل `page_rows`.
@@ -721,13 +795,18 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         if page is not None and (msg := _unread_reply(page)):
             _record("search_rows", [], {"keyword": keyword, "tx_type": tx_type, "amount": amount,
                                         "limit": limit, "page": page,
-                                        "date_from": date_from, "date_to": date_to})
+                                        "date_from": date_from, "date_to": date_to,
+                                        "side": side, "amount_min": amount_min,
+                                        "amount_max": amount_max})
             return msg
-        sel = _filtered("الكل", keyword, tx_type, amount, page,
-                        date_from=date_from, date_to=date_to)
+        sel = _filtered(side, keyword, tx_type, amount, page,
+                        date_from=date_from, date_to=date_to,
+                        amount_min=amount_min, amount_max=amount_max)
         _record("search_rows", sel, {"keyword": keyword, "tx_type": tx_type, "amount": amount,
                                      "limit": limit, "page": page,
-                                     "date_from": date_from, "date_to": date_to})
+                                     "date_from": date_from, "date_to": date_to,
+                                     "side": side, "amount_min": amount_min,
+                                     "amount_max": amount_max})
         if not sel:
             # **والفرعُ الفارغ يسمّي الناقص (R134-1):** «لا توجد حركات مطابقة» دعوى عن الكشف،
             # والحركةُ قد تكون في صفحةٍ لم تُقرأ — فيُذكر ما لم يدخل البحث.
