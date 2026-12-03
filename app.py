@@ -2458,7 +2458,7 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                 q = gr.Textbox(show_label=False, placeholder="اكتب سؤالك عن الكشف بالعربية…",
                                rtl=True, submit_btn="اسأل")
                 with gr.Accordion("الصفوف التي بُني عليها الجواب", open=True, visible=False) as evidence:
-                    raw_note = gr.Markdown(visible=False)
+                    raw_note = gr.Markdown(visible=False, rtl=True)
                     evidence_list = gr.HTML("", elem_id="evidence-list")
                     raw = gr.Dataframe(interactive=False, elem_id="evidence-table", max_height=280, wrap=True,
                                        visible=False)
