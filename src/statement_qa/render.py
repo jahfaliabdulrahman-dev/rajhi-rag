@@ -10,7 +10,6 @@ wiring (audit P3-4).
 from __future__ import annotations
 
 import re
-from decimal import Decimal
 
 from statement_qa.verification import caution, verdict_label
 
@@ -64,8 +63,8 @@ ROW_COLUMNS = ("#", "الصفحة", "التاريخ", "الوصف", "النوع"
 # **و«الصفحة» ٦ لا ٥ (مقيس في صورة لوحة الأدلّة):** مع عمود الاستشهاد ضاقت حصّتُها فانكسر عنوانُها داخل الكلمة «الصفح/ة».
 #: **والأرقامُ لا تنكسر في منتصفها** (المرحلة ٢ · الجدولُ صار بجانب المحادثة، أضيقَ من عرض الشاشة):
 #: التاريخُ والمبالغُ والرصيدُ أوسعُ قليلًا، والبيانُ — وهو الذي يلتفّ — يبقى أوسعَ الأعمدة.
-_COLUMN_SHARE = {"#": 4, "استشهد به الجواب": 7, "الصفحة": 5, "التاريخ": 12, "الوصف": 22, "النوع": 10,
-                 "مدين": 9, "دائن": 9, "الرصيد": 11, "الحالة": 5, "التحقق": 8}
+_COLUMN_SHARE = {"#": 4, "استشهد به الجواب": 7, "بُني عليه الجواب": 7, "الصفحة": 7, "التاريخ": 12,
+                 "الوصف": 17, "النوع": 9, "مدين": 10, "دائن": 10, "الرصيد": 12, "الحالة": 6, "التحقق": 8}
 
 
 def column_widths(columns) -> list[str]:
@@ -75,7 +74,7 @@ def column_widths(columns) -> list[str]:
     return [f"{100 * s / total:.2f}%" for s in shares]
 
 
-NON_MOVEMENT_LABEL = "ليس حركة (سطر إجماليات)"
+NON_MOVEMENT_LABEL = "لا حركة فيه (إجماليات أو صفّ مكرّر)"
 
 
 def is_non_movement(row: dict) -> bool:
@@ -89,10 +88,13 @@ def is_non_movement(row: dict) -> bool:
     mv = row.get("movement")
     if mv is None:
         return False
+    from statement_qa.money import amount   # **الموضعُ الواحد لقراءة المبلغ** (مراجعةُ Gemini 2026-12-03)
+
     try:
-        return Decimal(str(mv)) == 0
+        v = amount(mv)
     except (ArithmeticError, ValueError):
         return False
+    return v is not None and v == 0
 
 
 LIMIT_HIT_MESSAGE = (

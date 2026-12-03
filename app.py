@@ -313,6 +313,11 @@ footer { direction: ltr; }
 .privacy-text, .privacy-text p { font-size: .88rem !important; margin: 0 !important; opacity: .85; }
 .privacy-btn { font-size: .8rem !important; }
 
+.again-btn { align-self: flex-start; width: auto !important; flex: 0 0 auto !important; }
+.table-badge, .table-badge p { margin: 0 !important; font-size: .88rem; }
+.swipe-hint { display: none; }
+@media (max-width: 700px) { .swipe-hint { display: block; } .swipe-hint p { margin: 0 !important; font-size: .82rem; opacity: .75; } }
+
 /* ————— «يحتاج نظرتك» (المرحلة ٢) ————— */
 .needs-look-card { border: 1px solid var(--border-color-primary) !important;
                    border-inline-start: 4px solid #B4503C !important; border-radius: 12px !important;
@@ -328,10 +333,18 @@ footer { direction: ltr; }
             background: transparent !important; border: 1px solid var(--color-accent) !important;
             color: var(--color-accent) !important; }
 .filter-clear { align-self: flex-end !important; height: auto !important; max-height: 42px; margin-bottom: 4px; }
+/* الأرقامُ لا تنكسر في منتصفها (مراجعةُ Gemini 2026-12-03 · مقيس: 2,557.4/8 و«الصفح/ة»): للجدول عرضٌ أدنى
+   تُقرأ فيه كلُّ الخلايا، وإن ضاق صندوقُه (حاسبٌ ١٢٨٠) يُمرَّر أفقيًّا داخله بدل أن يكسر الأرقام. */
+.ledger-table .table-container { overflow-x: auto !important; }
+.ledger-table .table-wrap { min-width: 820px; }
+/* **سببٌ مرجَّحٌ للملاحظة ٣ (النزول لأسفل الصفحة):** الجدولُ يمرّر صفوفَه داخله، فما دام المؤشّرُ فوقه تذهب عجلةُ
+   الفأرة إلى صفوفه لا إلى الصفحة — وفي كشفٍ طويل يبدو ذلك «توقّفًا». فلا يتجاوز الجدولُ ستّين بالمئة من ارتفاع
+   الشاشة، ويبقى حولَه دائمًا ما يمرّر الصفحة (وبجانبه المحادثة على الحاسب). */
+.ledger-table .virtual-table-viewport { max-height: min(520px, 60vh) !important; }
 /* الجوال: الجدولُ بعرضٍ يُقرأ ويُمرَّر أفقيًّا داخل صندوقه، والمؤشّراتُ في صفّين (كانت الرابعةُ تُقصّ) */
 @media (max-width: 700px) {
   .ledger-table .table-container { overflow-x: auto !important; }
-  .ledger-table .table-wrap { min-width: 760px; }
+  .ledger-table .table-wrap { min-width: 940px; }
   .ledger-kpi { grid-template-columns: repeat(2, 1fr); }
   .ledger-kpi .cell:nth-child(3) { border-inline-start: 0; }
   .ledger-kpi .cell:nth-child(n+3) { border-top: 1px solid var(--border-color-primary); }
@@ -488,9 +501,9 @@ def _money(v) -> str:
 
 def _kpi_html(n_rows: int, n_clean: int, n_susp: int, last_bal) -> str:
     cells = [
-        ("الصفوف المستخرجة", f"{n_rows}", ""),
-        ("نظيف السلسلة", f"{n_clean}", "ok"),
-        ("مشبوه", f"{n_susp}", "warn" if n_susp else ""),
+        ("حركة مقروءة", f"{n_rows}", ""),
+        ("طابقت حسابَ الرصيد", f"{n_clean}", "ok"),
+        ("تحتاج نظرتك", f"{n_susp}", "warn" if n_susp else ""),
         ("آخر رصيد (ر.س)", _money(last_bal) if last_bal is not None else "—", ""),
     ]
     inner = "".join(
@@ -505,7 +518,12 @@ def _kpi_of(rows: list[dict]) -> str:
     # **سطرُ الإجماليات ليس «مشبوهًا» (ملاحظةُ المالك 2026-12-02):** لا فرقَ رصيدٍ فيه فليس حركة.
     n_susp = _n_suspect(rows)
     last_bal = next((r["balance"] for r in reversed(rows) if r["balance"] is not None), None)
-    return _kpi_html(len(rows), sum(1 for r in rows if r["ok"]), n_susp, last_bal)
+    # **والعدُّ عدُّ الحركات — كشهادة القراءة فوقه** (مراجعةُ Gemini 2026-12-03): كانت البطاقةُ تقول «54 صفًّا ·
+    # 53 نظيفًا · 1 مشبوه» تحت شهادةٍ تقول «53 حركة» ⇒ حسابٌ صحيحٌ لا يُفهم. الآن: حركات = مطابقة + تحتاج نظرتك.
+    from statement_qa.render import is_non_movement   # noqa: PLC0415
+
+    txn = [r for r in rows if r.get("kind") == "txn" and not is_non_movement(r)]
+    return _kpi_html(len(txn), len(txn) - n_susp, n_susp, last_bal)
 
 
 def _n_suspect(rows: list[dict]) -> int:
@@ -942,7 +960,7 @@ def try_now(sess=None):
                f"**بلا مفتاحٍ وبلا كلفة:** الجدولُ وتنزيلُ Excel؛ والأسئلةُ في «اسأل عن كشفك» بمفتاحك. "
                f"• {len(rows)} صفًّا · {sess.state['n_pages']} صفحات · مشبوهٌ بالسلسلة {n_susp}")
     summary = reading_certificate(rows, sess.state.get("verdicts") or {}, int(sess.state["n_pages"]), summary,
-                                  lead="كشفٌ تجريبيٌّ اصطناعيّ قُرئ مسبقًا — تصفّحه واسأل عنه بلا كلفة.")
+                                  lead="كشفٌ تجريبيٌّ اصطناعيّ قُرئ مسبقًا — تصفّحه ونزّله بلا كلفة، والأسئلةُ بمفتاحك.")
     # **ولا سطرَ «فحص الصفحات» للكشف التجريبيّ** (ملاحظةُ المالك 2026-12-02): لا قراءةَ فيه، فالسطرُ ضجيجٌ تقنيّ.
     intake_note = ""
     gallery_out = _close_pages(sess, _pages_to_pngs(str(_showcase.PDF)))
@@ -1941,35 +1959,45 @@ def ask_followup(history, api_key: str = "", sess=None):
         return (history, sources_md, pd.DataFrame(),
                 _note_update("⛔ لا أدلة: تعذّرت الأدوات — هذا الجواب لم "
                              "يُحسَب من الكشف (أُفرغت اللوحة عمداً)."))
-    if mode == "typed":
-        df, note = _typed_evidence(sess, res)
-        # **المستشهَدُ به افتراضًا، و«كلُّ ما فحصه» بطلب (قرارُ المالك 2026-12-02):** الأثرُ كلُّه كان يُعرض
-        # فيرى المستخدمُ صفوفًا لا علاقة لها بالجواب (صفوفَ بحثٍ مرّ بها الوكيل). والأثرُ باقٍ بلا تغيير:
-        # هو ما يُحفظ في ملفّ المحادثة، وخلفَ خانةٍ واحدة في الواجهة.
-        # **والمعروضُ افتراضًا = ما استشهد به ∪ ما دخل في الحساب** (`computed_row_nos`): جوابُ «عبر 4 حركات»
-        # تُعرض تحته الأربعُ ولو استشهد النموذجُ بثلاث (بروفةُ CP1)، وصفوفُ البحث التي مرّ بها تُطوى.
-        used = list(res.used_row_nos or [])
-        shown = sorted((set(res.cited_row_ids or []) | set(getattr(res, "computed_row_nos", None) or []))
-                       & set(used))
-        if shown and len(set(used)) > len(shown):
-            c_df, c_note = _evidence_from_numbers(sess, shown, cited=set(res.cited_row_ids or []),
-                                                  role="بُني عليها الجواب")
-            c_note += f" وفحص الوكيلُ {_n_rows_ar(len(set(used)))} ليصل إليها — «اعرض كل ما فحصه» يُظهرها."
-            sess.state["evidence_views"] = {"shown": (c_df, c_note), "all": (df, note),
-                                            "shown_nos": shown, "all_nos": used}
-            return history, sources_md, _evidence_table(c_df), _note_update(c_note)
-        nos = used or sorted(set(res.cited_row_ids or []))
-        sess.state["evidence_views"] = {"shown": (df, note), "all": (df, note),
-                                        "shown_nos": nos, "all_nos": nos}
-        return history, sources_md, _evidence_table(df), _note_update(note)
-    if mode == "tools":
-        df, note = _evidence_from_numbers(sess, res.used_row_nos)
-        nos = list(res.used_row_nos or [])
-        sess.state["evidence_views"] = {"shown": (df, note), "all": (df, note),
-                                        "shown_nos": nos, "all_nos": nos}
+    if mode in ("typed", "tools"):
+        # **نقطةُ `/answer` تُعيد الأثرَ كلَّه كما كانت** (عقدُ المحرّك · مراجعةُ Gemini 2026-12-03)، ومعه عمودُ
+        # «بُني عليه الجواب» ⇒ الواجهةُ (Gradio اليوم وReact غدًا) تختار «ما بُني عليه» أو «كلَّ ما فحصه» محليًّا.
+        df, note = _typed_evidence(sess, res) if mode == "typed" else _evidence_from_numbers(sess, res.used_row_nos)
+        _store_evidence_views(sess, res, df, note)
         return history, sources_md, _evidence_table(df), _note_update(note)
     return (history, sources_md,
             _evidence_table(_evidence_rows(sess, res.answer, res.sources)), _hide_note())
+
+
+#: عمودُ دور الصفّ في جدول الأدلّة — يقرؤه العرضُ المضغوط ويختار به.
+BUILT_COL = "بُني عليه الجواب"
+
+
+def _store_evidence_views(sess, res, df: pd.DataFrame, note: str) -> None:
+    """**ما بُني عليه الجواب افتراضًا، و«كلُّ ما فحصه» بطلب (قرارُ المالك 2026-12-02).**
+
+    الأثرُ كلُّه كان يُعرض فرأى المستخدمُ صفوفَ بحثٍ لا علاقة لها بالجواب؛ وعرضُ الاستشهاد وحده يُعيد عطبَ
+    بروفة CP1 («عبر 4 حركات» تحتها ثلاث). فالمعروضُ = (ما استشهد به ∪ ما دخل في الحساب) ∩ الأثر
+    (`computed_row_nos`). **وتحذيرُ الاستشهاد بلا شاهد يبقى في الملاحظتين** (بوّابةُ أ-٤ — مراجعةُ Gemini).
+    """
+    used = list(res.used_row_nos or [])
+    cited = set(getattr(res, "cited_row_ids", None) or [])
+    if not used:                                   # بلا أثر: الاستشهاداتُ بلفظها (`_typed_evidence`)
+        used = sorted(cited)
+    shown = sorted((cited | set(getattr(res, "computed_row_nos", None) or [])) & set(used)) or used
+    if df is not None and not df.empty and "#" in df.columns:
+        df.insert(1, BUILT_COL, ["✓" if int(n) in set(shown) else "" for n in df["#"]])
+    warn = ""
+    if getattr(res, "unsupported_citations", None):
+        warn = " · ⚠ استشهادٌ بلا شاهدِ أثر: " + ", ".join(f"صف {n}" for n in res.unsupported_citations)
+    n_used = len(set(used))
+    if len(shown) < n_used:
+        s_note = (f"◽ {_n_rows_ar(len(shown))} بُني عليها الجواب، وفحص الوكيلُ {_n_rows_ar(n_used)} ليصل إليها "
+                  f"— «اعرض كل ما فحصه» يُظهرها.{warn}")
+    else:
+        s_note = note
+    sess.state["evidence_views"] = {"shown": s_note, "all": note, "df": df,
+                                    "shown_nos": shown, "all_nos": used}
 
 
 def _evidence_table(df: pd.DataFrame):
@@ -2282,6 +2310,12 @@ def rows_by_number(nos, sess=None) -> pd.DataFrame:
                          for i, r in enumerate(rows, start=1) if int(r.get("seq") or i) in want])
 
 
+def _start_view(sess=None):
+    """بعد التحميل: بطاقتا البدء تُطويان ويظهر «اقرأ كشفًا آخر»؛ وقبله (أو بعد الحذف) العكس."""
+    has_rows = bool(isinstance(sess, Session) and sess.state.get("rows"))
+    return gr.update(visible=not has_rows), gr.update(visible=has_rows)
+
+
 def _look_view(sess=None):
     """بطاقةُ «يحتاج نظرتك» وزرُّها يظهران معًا حين يكون في الكشف ما يحتاج نظرة."""
     body = needs_look_html(sess)
@@ -2289,39 +2323,37 @@ def _look_view(sess=None):
 
 
 def show_suspects_in_table(sess=None):
-    """«اعرضها في الكشف»: الجدولُ يعرض الصفوفَ المحتاجةَ نظرةً وحدَها، وخانةُ القيمة تقول ذلك
-    (فيعرف المستخدمُ لماذا قصر الجدول، و«مسح» يُعيده)."""
-    return rows_by_number(_suspect_nos(sess), sess)
+    """«اعرضها في الكشف»: الجدولُ يعرض الصفوفَ المحتاجةَ نظرةً وحدَها، **وشارةٌ فوقه تقول ذلك**
+    (مراجعةُ Gemini 2026-12-03: كان الجدولُ يقصر بلا إشارة)، و«عرض الكل» يُعيده."""
+    nos = _suspect_nos(sess)
+    return rows_by_number(nos, sess), _table_badge(f"الصفوفُ التي تحتاج نظرتك ({_n_rows_ar(len(nos))})")
 
 
 def show_evidence_in_table(show_all: bool = False, sess=None):
-    """«اعرضها في الكشف» تحت الجواب: صفوفُ الأدلّة المعروضة نفسُها في الجدول الرئيس."""
+    """«اعرضها في الكشف» تحت الجواب: صفوفُ الأدلّة المعروضة نفسُها في الجدول الرئيس، مع شارةٍ تقول ذلك."""
     views = (sess.state.get("evidence_views") if isinstance(sess, Session) else None) or {}
     nos = views.get("all_nos" if show_all else "shown_nos") or []
-    return rows_by_number(nos, sess)
+    what = "كلُّ ما فحصه الوكيل" if show_all else "الصفوفُ التي بُني عليها آخرُ جواب"
+    return rows_by_number(nos, sess), _table_badge(f"{what} ({_n_rows_ar(len(nos))})")
 
 
-def evidence_view(show_all: bool = False, sess=None):
-    """تبديلُ لوحة الأدلّة (قرارُ المالك 2026-12-02): **المستشهَدُ به** افتراضًا، و«كلُّ ما فحصه» بطلب."""
-    views = (sess.state.get("evidence_views") if isinstance(sess, Session) else None) or {}
-    key = "all" if show_all else "shown"
-    if key not in views:
-        return gr.skip(), gr.skip()
-    df, note = views[key]
-    return _evidence_table(df), _note_update(note)
-
-
-def evidence_list_html(df) -> str:
-    """لوحةُ الأدلّة **قائمةً مضغوطة** بجانب المحادثة: الجدولُ الكامل بعشرة أعمدةٍ لا يُقرأ في عمودٍ ضيّق
-    (مقيس 2026-12-03: عناوينُ تتكسّر حرفًا حرفًا). فلكلّ صفٍّ رقمُه وتاريخُه وبيانُه ومبلغُه وعلامتُه —
-    والجدولُ نفسُه باقٍ مخفيًّا لأنّ نقطةَ `/answer` تُعيده (عقدُ المحرّك)، و«اعرضها في الكشف» يُريه كاملًا."""
+def evidence_list_html(df, only=None) -> str:
+    """لوحةُ الأدلّة **قائمةً مضغوطة** بجانب المحادثة: الجدولُ الكامل بأعمدته لا يُقرأ في عمودٍ ضيّق
+    (مقيس 2026-12-03: عناوينُ تتكسّر حرفًا حرفًا). تُبنى على الخادم من حالة الجلسة — لا من جدولٍ يعود من المتصفّح."""
     import html as _html   # noqa: PLC0415
 
     if df is None or not hasattr(df, "iterrows") or len(df) == 0:
         return ""
+    keep = set(int(n) for n in only) if only is not None else None
     items = []
     for _i, r in df.iterrows():
-        get = (lambda k: str(r[k]) if k in r and r[k] is not None else "")
+        if keep is not None and int(r["#"]) not in keep:
+            continue
+
+        def get(k, r=r):
+            v = r[k] if k in r.index else ""
+            return "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v)
+
         debit, credit = get("مدين").strip(), get("دائن").strip()
         amount = (f'<span class="amt out">{_html.escape(debit)} مدين</span>' if debit else
                   f'<span class="amt in">{_html.escape(credit)} دائن</span>' if credit else "")
@@ -2330,15 +2362,27 @@ def evidence_list_html(df) -> str:
         items.append(f'<li><b>صفّ {_html.escape(get("#"))}</b>{mark}{flag} · '
                      f'<span class="num">{_html.escape(get("التاريخ"))}</span> · '
                      f'{_html.escape(get("الوصف")[:70])} {amount}</li>')
-    return f'<ol class="evidence-list">{"".join(items)}</ol>'
+    return f'<ol class="evidence-list">{"".join(items)}</ol>' if items else ""
 
 
-def _evidence_toggle(sess=None):
-    """خانةُ «اعرض كل ما فحصه» تظهر حين يزيد ما فحصه الوكيلُ على ما استشهد به، وتبدأ مطفأة."""
+def evidence_panel(show_all: bool = False, sess=None):
+    """لوحةُ الأدلّة المرئيّة من حالة الجلسة: القائمة · الملاحظة · خانة «كل ما فحصه» · ظهورُ اللوحة."""
     views = (sess.state.get("evidence_views") if isinstance(sess, Session) else None) or {}
+    df = views.get("df")
+    if df is None or df.empty:
+        return "", _hide_note(), gr.update(visible=False, value=False), gr.update(visible=False)
     n_all, n_shown = len(views.get("all_nos") or []), len(views.get("shown_nos") or [])
-    return gr.update(visible=n_all > n_shown, value=False,
-                     label=f"اعرض كل ما فحصه ({_n_rows_ar(n_all)})")
+    body = evidence_list_html(df, None if show_all else views.get("shown_nos"))
+    toggle = gr.update(visible=n_all > n_shown, value=bool(show_all),
+                       label=f"اعرض كل ما فحصه ({_n_rows_ar(n_all)})")
+    return (body, _note_update(views["all" if show_all else "shown"]), toggle, gr.update(visible=bool(body)))
+
+
+def _table_badge(text: str = ""):
+    """شارةٌ فوق الجدول حين يكون مقصورًا («اعرضها في الكشف») — فلا يظنّ المستخدمُ أنّ بقيّةَ الكشف اختفت."""
+    if not text:
+        return gr.update(value="", visible=False)
+    return gr.update(value=f"🔎 **يعرض الجدولُ الآن:** {text} — «عرض الكل» يُعيد الكشفَ كلَّه.", visible=True)
 
 
 def _example_question(evt: gr.SelectData) -> str:
@@ -2373,19 +2417,27 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
         delete_ack = gr.Checkbox(
             label="أؤكّد حذف بيانات هذا الكشف (القاعدة والمحادثة وملفّاتها)",
             value=False)
-        delete_btn = gr.Button("احذف بيانات هذا الكشف", variant="stop", size="sm",
-                               interactive=False)
+        with gr.Row():
+            delete_btn = gr.Button("احذف بيانات هذا الكشف", variant="stop", size="sm",
+                                   interactive=False)
+            # **وإلغاءٌ صريح** (مراجعةُ Gemini 2026-12-03): من فتح التأكيدَ فضولًا يغلقه بلا حذف.
+            delete_cancel = gr.Button("إلغاء", size="sm", variant="secondary")
     delete_note = gr.Markdown(rtl=True)
     privacy_open.click(lambda: gr.update(visible=True), outputs=privacy_panel, api_visibility="private")
+    delete_cancel.click(lambda: (gr.update(visible=False), False), outputs=[privacy_panel, delete_ack],
+                        api_visibility="private")
     # **صفحةٌ واحدة بلا تبويبات (المرحلة ٢ · النموذجُ الذي أقرّه المالك 2026-12-03):** الطريقان في الأعلى،
     # ثمّ بعد القراءة: شهادةُ القراءة · «يحتاج نظرتك» · **الكشفُ والمحادثةُ جنبًا إلى جنب** (ويتراصّان على
     # الجوال — `gr.Row` يلفّ أعمدتَه حين يضيق العرضُ عن `min_width`، سلوكُ المكتبة الموثَّق). كان السؤالُ في
     # تبويبٍ والجدولُ في آخر ⇒ لا يرى المستخدمُ الصفَّ الذي يسأل عنه وجوابَه معًا.
-    with gr.Row(equal_height=True):
-        # **«جرّب الآن» (المرحلة ١):** على السطح العامّ وحده — الكشفُ الاصطناعيّ وقراءتُه
-        # المسجَّلة، بلا مفتاحٍ وبلا كلفة (`try_now`). والمحلّيُّ يخفيه (مجلّدُ بيانات المالك).
+    # **بطاقتا البدء تُطويان بعد التحميل** (مراجعةُ Gemini 2026-12-03): كانتا تدفعان الكشفَ والمحادثةَ تحت طيّة
+    # الشاشة ⇒ بعد القراءة يظهر زرُّ «اقرأ كشفًا آخر» وحده. وخانةُ المفتاح المخفيّةُ تبقى بقيمتها للأسئلة.
+    with gr.Row(equal_height=True) as start_area:
+        # **«جرّب الآن» خارج الواجهة التجاريّة** (المالك 2026-12-03: «في المسار التجاري لا أرى لها لزومًا»):
+        # البطاقةُ مخفيّةٌ على السطحين، و**النقطةُ `/try_now` باقيةٌ** في عقد المحرّك (الضوابطُ وواجهةُ React).
+        # وكانت تَعِد بسؤالٍ «بلا مفتاح» والسؤالُ يُرفض بلا مفتاح — فالوعدُ يُزال معها.
         with gr.Column(scale=1, min_width=280, elem_classes=["start-card", "try"],
-                       visible=SURFACE == "public") as try_card:
+                       visible=False) as try_card:
             gr.Markdown("### جرّب كشفًا تجريبيًّا\nكشفٌ اصطناعيّ قُرئ مسبقًا: تصفّحه واسأل عنه، "
                         "بلا مفتاحٍ وبلا كلفة.", rtl=True)
             try_btn = gr.Button("جرّب الآن", variant="primary")
@@ -2411,7 +2463,9 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                     value=False, scale=1)
                 btn = gr.Button("٣. اقرأ الكشف" if SURFACE == "public" else "٢. اقرأ الكشف",
                                 variant="primary", interactive=False, scale=1)
-    ticker = gr.Markdown("اختر طريقًا: جرّب كشفًا تجريبيًّا، أو اقرأ كشفك." if SURFACE == "public"
+    again_btn = gr.Button("اقرأ كشفًا آخر", size="sm", variant="secondary", visible=False,
+                          elem_classes=["again-btn"])
+    ticker = gr.Markdown("ارفع ملفّ كشفك وضع مفتاحك، ثمّ اضغط «اقرأ الكشف»." if SURFACE == "public"
                          else "في انتظار الكشف… ارفع ملفاً ثم ابدأ القراءة.",
                          rtl=True, elem_classes=["ticker"])
     # **والبند ١١:** ورسالةٌ بما حدث فعلًا تُعرض بعد القراءة (لا خانةَ صامتة).
@@ -2444,6 +2498,9 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                     filter_clear = gr.Button("عرض الكل", size="sm", scale=1, min_width=90, elem_classes=["filter-clear"])
                 # **الجدولُ في عرض صندوقه (خيارا المكتبة `column_widths` و`wrap`):** حصصُ الأعمدة من `render.column_widths`
                 # والبيانُ يلتفّ — قِيس قبلُ ١٥٧٣ في ١٤٧٢ (تمريرٌ جانبيٌّ دائم)، وبعدُ ١٣٧٤ في ١٣٧٦ على عرض ١٤٤٠.
+                table_badge = gr.Markdown(visible=False, rtl=True, elem_classes=["table-badge"])
+                # **تلميحُ التمرير على الجوال** (مراجعةُ Gemini): أعمدةُ المبالغ تختفي يسارًا بلا إشارة ⇒ سطرٌ يظهر على الجوال وحده.
+                gr.Markdown("↔ اسحب الجدول أفقيًّا لترى المبالغ والرصيد.", rtl=True, elem_classes=["swipe-hint"])
                 table = gr.Dataframe(label="الكشف كما قرأه النظام (بالسلسلة الرصيدية)", show_label=False,
                                      interactive=False, elem_classes=["ledger-table"], max_height=560, wrap=True,
                                      column_widths=render_column_widths(ROW_COLUMNS))
@@ -2493,23 +2550,29 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
           api_name="filter_rows",
           api_description="يفلتر جدولَ كشف الجلسة: عمودٌ وقيمة، ومدى تاريخٍ بصيغة YYYY-MM-DD. "
                           "والقيمُ الفارغة تُعيد الجدولَ كلَّه.")
-    filter_clear.click(lambda s: ("كل الأعمدة", "", None, "", "", filter_rows("", sess=s)),
+    filter_clear.click(lambda s: ("كل الأعمدة", "", None, "", "", filter_rows("", sess=s), _table_badge()),
                        inputs=[sess_state],
-                       outputs=[filter_col, filter_value, filter_month, filter_from, filter_to, table],
+                       outputs=[filter_col, filter_value, filter_month, filter_from, filter_to, table,
+                                table_badge],
                        api_visibility="private")
+    # أيُّ فلترةٍ يكتبها المستخدمُ تُنهي العرضَ المقصور ⇒ تُطفأ الشارة.
+    gr.on(_filter_triggers, _table_badge, outputs=table_badge, api_visibility="private")
     # **الشهرُ يملأ المدى** (فيُطبَّق الفلترُ بحدث `change` ثمّ يُطبَّق الفلتر — ولا نقطةَ عقدٍ جديدة.
     filter_month.input(month_range, inputs=filter_month, outputs=[filter_from, filter_to],
                        api_visibility="private"
                        ).then(filter_rows, inputs=_filter_inputs + [sess_state], outputs=table,
                               api_visibility="private")
     # **«اعرضها في الكشف»** (القائمةُ والأدلّة): الجدولُ يعرض تلك الصفوفَ وحدَها، و«عرض الكل» يُعيده.
-    look_btn.click(show_suspects_in_table, inputs=[sess_state], outputs=table, api_visibility="private")
-    evidence_show.click(show_evidence_in_table, inputs=[evidence_all, sess_state], outputs=table,
+    look_btn.click(show_suspects_in_table, inputs=[sess_state], outputs=[table, table_badge],
+                   api_visibility="private")
+    evidence_show.click(show_evidence_in_table, inputs=[evidence_all, sess_state], outputs=[table, table_badge],
                         api_visibility="private")
-    # **القائمةُ المضغوطة تتبع الجدولَ المخفيّ** — مصدرٌ واحد: كلُّ ما يكتب `raw` (الجوابُ · التبديلُ · المسح) يُحدّثها.
-    raw.change(evidence_list_html, inputs=raw, outputs=evidence_list, api_visibility="private")
-    evidence_all.input(evidence_view, inputs=[evidence_all, sess_state], outputs=[raw, raw_note],
-                       api_visibility="private")
+    # **اللوحةُ المرئيّة تُبنى على الخادم من حالة الجلسة** (مراجعةُ Gemini 2026-12-03): لا جدولَ يذهب إلى
+    # المتصفّح ويعود ليُصنع منه سطرُ HTML. وخانةُ «كل ما فحصه» تبدّل القائمةَ وملاحظتَها وحدهما.
+    evidence_all.input(evidence_panel, inputs=[evidence_all, sess_state],
+                       outputs=[evidence_list, raw_note, evidence_all, evidence], api_visibility="private")
+    again_btn.click(lambda: (gr.update(visible=True), gr.update(visible=False)),
+                    outputs=[start_area, again_btn], api_visibility="private")
     pdf_in.change(lambda f: gr.update(interactive=bool(f)),
                   inputs=pdf_in, outputs=btn, api_visibility="private")
     delete_ack.change(lambda v: gr.update(interactive=bool(v)),
@@ -2534,12 +2597,10 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                     outputs=[chat, src, raw, raw_note],
                     show_progress_on=[chat], api_name="answer",
                     api_description="الخطوةُ الثانية: يجيب عن السؤال المحفوظ بمفتاح OpenRouter "
-                                    "الخاصّ بالزائر، ويُعيد المحادثةَ والصفوفَ التي استشهد بها الجواب "
-                                    "(وكلُّ ما فحصه الوكيلُ في ملفّ المحادثة)."
-                    ).then(lambda df: gr.update(visible=df is not None and len(df) > 0),
-                           inputs=raw, outputs=evidence, api_visibility="private"
-                    ).then(_evidence_toggle, inputs=[sess_state], outputs=evidence_all,
-                           api_visibility="private")
+                                    "الخاصّ بالزائر، ويُعيد المحادثةَ وكلَّ الصفوف التي فحصها الوكيل، "
+                                    "وعمودُ «بُني عليه الجواب» يعلّم ما بُني عليه الجواب منها."
+                    ).then(lambda s: evidence_panel(False, s), inputs=[sess_state],
+                           outputs=[evidence_list, raw_note, evidence_all, evidence], api_visibility="private")
     chat.example_select(_example_question, outputs=q, api_visibility="private")
     # **R93-2 · حدثٌ ثانٍ على زرّ القراءة:** يمسح أسطحَ السؤال الأربعة — مستقلٌّ عن مسار القراءة
     # فلا يقف في طريقه ولا يُنتظره.
@@ -2554,6 +2615,7 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
               api_description="يقرأ كشفَ PDF بمفتاح OpenRouter الخاصّ بالزائر (يُرفض بلا مفتاحٍ "
                               "على السطح العامّ) ويبني دفترَ الجلسة."
               ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private"
+              ).then(_start_view, inputs=[sess_state], outputs=[start_area, again_btn], api_visibility="private"
               ).then(_look_view, inputs=[sess_state], outputs=[look, look_card], api_visibility="private")
     # **«جرّب الآن»:** ومعه مسحُ أسطح السؤال (كشفٌ آخر ⇒ لا سؤالَ من القديم).
     try_btn.click(try_now, inputs=[sess_state], outputs=statement_outputs,
@@ -2561,6 +2623,7 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
                   api_description="«جرّب الآن»: الكشفُ الاصطناعيّ وقراءتُه المسجَّلة في جلستك، "
                                   "بلا مفتاحٍ وبلا كلفة (السطحُ العامّ وحده)."
                   ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private"
+                  ).then(_start_view, inputs=[sess_state], outputs=[start_area, again_btn], api_visibility="private"
                   ).then(_look_view, inputs=[sess_state], outputs=[look, look_card], api_visibility="private")
     try_btn.click(_reset_qa_surfaces, inputs=[sess_state], outputs=[chat, src, raw, raw_note],
                   show_progress="hidden", api_visibility="private"
@@ -2570,6 +2633,7 @@ with gr.Blocks(title="Bayyino · AI Bank Statement Auditor", delete_cache=DELETE
         api_name="delete_statement",
         api_description="يحذف دفترَ هذه الجلسة ومحادثتَها وملفّاتها."
         ).then(_loaded_view, inputs=[sess_state], outputs=[loaded, filter_month], api_visibility="private"
+        ).then(_start_view, inputs=[sess_state], outputs=[start_area, again_btn], api_visibility="private"
         ).then(_look_view, inputs=[sess_state], outputs=[look, look_card], api_visibility="private"
         ).then(lambda: (gr.update(visible=False), False), outputs=[privacy_panel, delete_ack],
                api_visibility="private")

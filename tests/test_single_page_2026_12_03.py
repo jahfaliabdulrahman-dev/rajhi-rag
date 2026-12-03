@@ -28,8 +28,8 @@ def test_needs_your_look_names_the_row_and_its_reason(public):  # noqa: F811
     assert app._suspect_nos(sess) == [22]
     body = app.needs_look_html(sess)
     assert "صفّ 22" in body and "12,327.49" in body and "فرقَ الرصيد" in body
-    table = app.show_suspects_in_table(sess)
-    assert list(table["#"]) == [22]
+    table, badge = app.show_suspects_in_table(sess)
+    assert list(table["#"]) == [22] and "تحتاج نظرتك" in badge["value"]
     assert app.needs_look_html(visitor()) == ""          # بلا كشف ⇒ لا بطاقة
 
 
@@ -49,29 +49,34 @@ def test_the_evidence_shows_what_built_the_answer_and_folds_the_search(public, m
     app, visitor = public
     sess = visitor()
     app.try_now(sess)
-    # جمعَ الحسابُ ٤ صفوف واستشهد النموذجُ بثلاث، ومرّ البحثُ بستّةٍ أخرى
+    # جمعَ الحسابُ ٤ صفوف واستشهد النموذجُ بثلاث (وأحدُها بلا شاهد)، ومرّ البحثُ بستّةٍ أخرى
     _chat, _src, raw, note = _answer(app, sess, monkeypatch, cited_row_ids=[7, 20, 30],
-                                     computed_row_nos=[7, 20, 30, 35],
+                                     computed_row_nos=[7, 20, 30, 35], unsupported_citations=[41],
                                      used_row_nos=[2, 3, 4, 5, 6, 7, 8, 20, 30, 35])
     df = raw["value"]
-    assert list(df["#"]) == [7, 20, 30, 35], "ما دخل في الحساب يُعرض كلُّه (بروفةُ CP1)"
-    assert "اعرض كل ما فحصه" in note["value"]
-    toggle = app._evidence_toggle(sess)
+    # **عقدُ `/answer`:** الأثرُ كلُّه كما كان، ومعه عمودُ «بُني عليه الجواب» (مراجعةُ Gemini 2026-12-03)
+    assert len(df) == 10 and app.BUILT_COL in df.columns
+    built = [int(n) for n, b in zip(df["#"], df[app.BUILT_COL]) if b]
+    assert built == [7, 20, 30, 35], "ما دخل في الحساب يُعلَّم كلُّه (بروفةُ CP1)"
+    # **والواجهةُ** تعرض المبنيَّ عليه افتراضًا — وتحذيرُ الاستشهاد بلا شاهد لا يسقط منها (بوّابة أ-٤)
+    body, shown_note, toggle, visible = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 4 and visible["visible"]
+    assert "اعرض كل ما فحصه" in shown_note["value"] and "صف 41" in shown_note["value"]
     assert toggle["visible"] and "10 صفوف" in toggle["label"]
-    all_df, _ = app.evidence_view(True, sess)
-    assert len(all_df["value"]) == 10
-    assert list(app.show_evidence_in_table(False, sess)["#"]) == [7, 20, 30, 35]
-    assert len(app.show_evidence_in_table(True, sess)) == 10
+    body_all, all_note, *_ = app.evidence_panel(True, sess)
+    assert body_all.count("<li>") == 10 and "صف 41" in all_note["value"]
+    table, badge = app.show_evidence_in_table(False, sess)
+    assert list(table["#"]) == [7, 20, 30, 35] and badge["visible"]
+    assert len(app.show_evidence_in_table(True, sess)[0]) == 10
 
 
 def test_when_nothing_is_hidden_there_is_no_toggle(public, monkeypatch):  # noqa: F811
     app, visitor = public
     sess = visitor()
     app.try_now(sess)
-    _chat, _src, raw, _note = _answer(app, sess, monkeypatch, cited_row_ids=[7],
-                                      computed_row_nos=[7, 20], used_row_nos=[7, 20])
-    assert list(raw["value"]["#"]) == [7, 20]
-    assert not app._evidence_toggle(sess)["visible"]
+    _answer(app, sess, monkeypatch, cited_row_ids=[7], computed_row_nos=[7, 20], used_row_nos=[7, 20])
+    body, _note, toggle, _vis = app.evidence_panel(False, sess)
+    assert body.count("<li>") == 2 and not toggle["visible"]
 
 
 def test_computed_rows_come_from_the_computing_tools_only():
@@ -81,6 +86,12 @@ def test_computed_rows_come_from_the_computing_tools_only():
              {"tool": "sum_movements", "row_nos": [3, 9]},
              {"tool": "count_movements", "row_nos": [9, 11]}]
     assert computed_rows_from_trace(trace) == [3, 9, 11]
+    # page_summary تجمع الصفحةَ كلَّها ⇒ صفوفُها كلُّها بُني عليها (مراجعةُ Gemini)
+    assert computed_rows_from_trace([{"tool": "page_summary", "row_nos": [1, 2, 3, 4]}]) == [1, 2, 3, 4]
+    # سؤالُ قائمةٍ بلا حساب ⇒ آخرُ قائمةٍ غيرِ فارغة هي الجواب
+    lists = [{"tool": "search_rows", "row_nos": [5, 6]}, {"tool": "search_rows", "row_nos": [8, 9, 10]},
+             {"tool": "search_rows", "row_nos": []}]
+    assert computed_rows_from_trace(lists) == [8, 9, 10]
 
 
 def test_the_evidence_list_is_readable_beside_the_chat():
@@ -93,6 +104,7 @@ def test_the_evidence_list_is_readable_beside_the_chat():
                        {"#": 9, "استشهد به الجواب": "", "التاريخ": "2026/01/08", "الوصف": "<b>x</b>",
                         "مدين": "", "دائن": "190.03", "الحالة": "⚠ مشبوه"}])
     out = app.evidence_list_html(df)
+    assert "nan" not in app.evidence_list_html(df.assign(دائن=[float("nan"), "190.03"]))
     assert "صفّ 4" in out and "733.43 مدين" in out and "190.03 دائن" in out
     assert out.count('class="cited"') == 1 and 'class="flag"' in out
     assert "<b>x</b>" not in out, "نصُّ البيان يُهرَّب"
@@ -107,4 +119,4 @@ def test_an_answer_with_citations_but_no_trace_still_shows_them(public, monkeypa
     _chat, _src, raw, _note = _answer(app, sess, monkeypatch, cited_row_ids=[9], used_row_nos=[],
                                       unsupported_citations=[9])
     assert list(raw["value"]["#"]) == [9]
-    assert app.show_evidence_in_table(False, sess)["#"].tolist() == [9]
+    assert app.show_evidence_in_table(False, sess)[0]["#"].tolist() == [9]

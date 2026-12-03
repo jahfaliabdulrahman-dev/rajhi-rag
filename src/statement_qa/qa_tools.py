@@ -147,7 +147,14 @@ def used_rows_from_trace(trace: list[dict]) -> list[int]:
 
 #: **أدواتُ الحساب:** صفوفُها هي التي **دخلت في الرقم** (جمعٌ · عدٌّ · تجميعٌ بالتاريخ) — بخلاف أدوات البحث
 #: والعرض التي يمرّ بها الوكيلُ ليجد ما يحسبه.
-COMPUTING_TOOLS = frozenset({"sum_movements", "count_movements", "group_by_date", "movement_days"})
+COMPUTING_TOOLS = frozenset({"sum_movements", "count_movements", "group_by_date", "movement_days",
+                             # **ومراجعةُ Gemini (2026-12-03):** `page_summary` تجمع صفوفَ الصفحة كلَّها ولا تُري
+                             # النموذجَ إلا أوّلَها وآخرَها (عطبُ CP1 بعينه لو طُويت)؛ والأدواتُ الحتميّة بصفٍّ أو صفّين
+                             # (`balance_extremes` · `closing_balance` · `balance_on` · `statement_period`) شاهدُها هو الرقم.
+                             "page_summary", "balance_extremes", "closing_balance", "balance_on",
+                             "statement_period"})
+#: **أدواتُ القوائم:** حين لا تعمل أداةُ حساب، فآخرُ قائمةٍ أعادها الوكيلُ **هي** الجواب («اعرض الحركات الأكبر من…»).
+LISTING_TOOLS = frozenset({"search_rows", "page_rows"})
 
 
 def computed_rows_from_trace(trace: list[dict]) -> list[int]:
@@ -157,8 +164,13 @@ def computed_rows_from_trace(trace: list[dict]) -> list[int]:
     الاستشهاد وحده يُعيد عطبَ بروفة CP1 (جوابٌ «عبر 4 حركات» تحته ثلاثٌ استشهد بها النموذج). فالمعروضُ
     افتراضًا = ما استشهد به ∪ ما دخل في الحساب، والأثرُ كلُّه خلف «اعرض كل ما فحصه».
     """
-    return sorted({no for call in trace if call.get("tool") in COMPUTING_TOOLS
-                   for no in call.get("row_nos", [])})
+    rows = {no for call in trace if call.get("tool") in COMPUTING_TOOLS for no in call.get("row_nos", [])}
+    if not rows:
+        # **سؤالُ قائمةٍ بحتة** (مراجعةُ Gemini): بلا حساب، آخرُ قائمةٍ غيرِ فارغة هي الجواب — لا «بحثٌ عابر».
+        lists = [c for c in trace if c.get("tool") in LISTING_TOOLS and c.get("row_nos")]
+        if lists:
+            rows = set(lists[-1]["row_nos"])
+    return sorted(rows)
 
 
 def citation_truth(cited, trace) -> dict:

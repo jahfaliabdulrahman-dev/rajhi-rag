@@ -144,7 +144,8 @@ def test_try_now_needs_no_key_and_calls_nothing(public):
     assert back is sess, "«جرّب الآن» لم يُعِد جلستَه — فلا تعرفها Gradio ولا تحذفها"
     assert len(table) == 54, len(table)
     assert "قراءةٌ مسجَّلة" in ticker and "بلا مفتاح" in ticker, ticker
-    assert ">1<" in kpi and ">54<" in kpi, kpi           # الصفوفُ ٥٤ والمشبوهُ واحد
+    # ٥٣ حركة (٥٤ صفًّا بالرصيد الافتتاحي): ٥٢ طابقت الرصيد وواحدةٌ تحتاج نظرة — عدُّ شهادة القراءة نفسُه
+    assert ">53<" in kpi and ">52<" in kpi and ">1<" in kpi, kpi
     assert len(gallery) == 5
     assert filters == ["كل الأعمدة", "", "", ""]
     path = app._ledger_ui.ledger_file(sess.home, app._ledger_key(sess))
