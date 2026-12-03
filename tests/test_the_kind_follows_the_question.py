@@ -20,8 +20,8 @@ sys.path.insert(0, str(ROOT / "src"))
 def test_the_agent_prompt_says_the_kind_follows_what_was_asked():
     from statement_qa.qa import AGENT_SYSTEM_PROMPT as P
 
-    assert "والنوعُ يتبع الشيءَ المسؤولَ عنه" in P
-    assert "فالنوعُ `not_found` لا غيره" in P, "نصٌّ يقول «غيرُ موجود» ونوعٌ `figure` — يجب أن يُمنع صراحةً"
+    assert "وتتبع الشيءَ المسؤولَ عنه لا ما في جوابك" in P
+    assert "وكلّما قال\n   نصُّ جوابك إنّ المطلوبَ غيرُ موجود" in P, "نصٌّ يقول «غيرُ موجود» ونوعٌ `figure` — يجب أن يُمنع صراحةً"
     assert "سلسلةَ أرقامٍ من وصف حركةٍ" in P, "نسبةُ أرقام الوصف إلى معنىً لم يُسمَّ — يجب أن تُمنع صراحةً"
 
 
@@ -47,3 +47,13 @@ def test_the_rule_is_general_not_the_measured_question():
         desc = ""
     for leak in ("abs-05", "هويّة", "هوية", "المستفيد"):
         assert leak not in P and leak not in desc, f"القاعدةُ تُسمّي سؤالَ القياس: {leak!r}"
+
+
+def test_rule_six_does_not_keep_the_old_definition_beside_the_new_one():
+    """**لا ترقيع (مراجعةُ PR #134):** السطرُ القديم «`figure` إن حمل الجوابُ رقمًا» بقي فوق التصحيح فقالت القاعدةُ
+    الشيءَ وضدَّه — والتعريفُ واحدٌ الآن، فلا يعود القديمُ بجانبه."""
+    from statement_qa.qa import AGENT_SYSTEM_PROMPT as P
+
+    assert "إن حمل الجوابُ رقمًا" not in P, "التعريفُ القديم لـ`figure` عاد بجانب الجديد"
+    rule6 = P[P.index("6. "):P.index("7. ")]
+    assert rule6.count("`figure`") == 1, "القاعدةُ ٦ تعرّف `figure` أكثرَ من مرّة"
