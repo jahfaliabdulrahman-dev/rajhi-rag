@@ -515,8 +515,7 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         page: صفحةٌ واحدة — جمعُ حركاتِها وحدَها (مثال: sum_movements(page=486)).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD) — مثال: sum_movements(tx_type="سحب صراف آلي", date_from="2026-03-01", date_to="2026-03-31").
         تنبيه: «مدين» تعني أي حركة صادرة وليست «سحب صراف آلي» — للأنواع استخدم tx_type.
-        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
-        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
+        amount_min / amount_max: حدّا مبلغِ **الحركة** بالريال (شاملان) — لا الرصيدِ بعدها.
         مثال: sum_movements(tx_type="تحويل صادر") أو sum_movements(tx_type="سحب صراف آلي", amount=1000).
 
         **و`page` معامَلٌ لفظيٌّ وحدَه** (`page=`) — فالنداءُ الموضعيُّ القديم لا يتغيّر معناه (كما في
@@ -577,8 +576,7 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         """عدّ الحركات (بلا جمع مبالغ). نفس فلاتر sum_movements:
         side (اتجاه) | tx_type (النوع) | keyword (وصف) | amount (مبلغ بالريال).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD).
-        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
-        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
+        amount_min / amount_max: كما في sum_movements.
 
         **معيارا التاريخ (لا تخلطهما):**
         ① `date_encoding` يعدّ بحسب **حقل التاريخ المخزَّن** (النظاميّ): `"arabic_ind"`
@@ -779,10 +777,7 @@ def make_qa_tools(rows: list[dict] | None = None, trace: list[dict] | None = Non
         فلاتر: keyword (وصف) | tx_type (النوع) | amount (مبلغ محدد، مثال 1000) | page (صفحة واحدة).
         date_from / date_to: مدىً ميلاديٌّ (YYYY-MM-DD) — مثال: search_rows(date_from="2026-03-01", date_to="2026-03-31").
         مثال: search_rows(amount=1000) = كل الحركات بمبلغ 1000 مع أنواعها الحقيقية.
-        side: "مدين" أو "دائن" أو "الكل".
-        amount_min / amount_max: حدٌّ أدنى/أعلى لمبلغ الحركة بالريال (شاملان) — مثال: «إيداعات أكبر من 20 ألفًا» = side="دائن", amount_min=20000.01؛ «أقلّ من 10 ريالات» = amount_max=9.99.
-        والمبلغ هنا مبلغُ **الحركة** لا الرصيد بعدها.
-        مثال: search_rows(side="دائن", amount_min=20000.01) = الإيداعاتُ/الحركاتُ الدائنة الأكبر من 20,000 بتواريخها.
+        side / amount_min / amount_max: كما في sum_movements.
         مثال: search_rows(page=40) = حركاتُ الصفحة ٤٠ وحدها (مرتّبةً بأرقام صفوفها).
         **و`page` معامَلٌ لفظيٌّ وحدَه** (`page=`) — فالنداءُ الموضعيُّ القديم لا يتغيّر معناه.
         **وتُسقِط غيرَ الحركة** (صفَّ الرصيد الافتتاحيّ): لِسرد الصفحة كاملةً استعمل `page_rows`.

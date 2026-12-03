@@ -57,3 +57,15 @@ def test_rule_six_does_not_keep_the_old_definition_beside_the_new_one():
     assert "إن حمل الجوابُ رقمًا" not in P, "التعريفُ القديم لـ`figure` عاد بجانب الجديد"
     rule6 = P[P.index("6. "):P.index("7. ")]
     assert rule6.count("`figure`") == 1, "القاعدةُ ٦ تعرّف `figure` أكثرَ من مرّة"
+
+
+def test_the_amount_filters_are_described_once_without_worked_numbers():
+    # r140 (عزلٌ على de67356، عشرُ مرّاتٍ لكلٍّ): بلا وصف المعاملات الجديدة 9/10، وبه 3/6 و7/10 —
+    # وصفٌ بأمثلةٍ رقميّةٍ مكرَّرٍ في ثلاث أدوات يُحقَن في كلّ سؤال. فالمعاملاتُ وسلوكُها باقيان،
+    # والوصفُ مرّةً واحدةً بلا أمثلةٍ رقميّة، والأداتان الأخريان تُحيلان إليه.
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "src" / "statement_qa" / "qa_tools.py").read_text(encoding="utf-8")
+    assert "amount_min=20000.01" not in src
+    assert src.count("لا الرصيدِ بعدها") == 1
+    assert "amount_min / amount_max: كما في sum_movements." in src
+    assert "side / amount_min / amount_max: كما في sum_movements." in src
