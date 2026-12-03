@@ -8,9 +8,6 @@
 from __future__ import annotations
 
 import pathlib
-from types import SimpleNamespace
-
-import pytest
 
 from test_try_now import public  # noqa: F401 — السطحُ العامّ بفخّ الشبكة
 
@@ -100,3 +97,14 @@ def test_the_evidence_list_is_readable_beside_the_chat():
     assert out.count('class="cited"') == 1 and 'class="flag"' in out
     assert "<b>x</b>" not in out, "نصُّ البيان يُهرَّب"
     assert app.evidence_list_html(pd.DataFrame()) == "" and app.evidence_list_html(None) == ""
+
+
+def test_an_answer_with_citations_but_no_trace_still_shows_them(public, monkeypatch):  # noqa: F811
+    """**مقيسٌ في CI (الفاحصُ الثابت 2026-12-03):** فرعُ «بلا أثر» كان يقرأ اسمًا غيرَ معرَّف ⇒ انهيار."""
+    app, visitor = public
+    sess = visitor()
+    app.try_now(sess)
+    _chat, _src, raw, _note = _answer(app, sess, monkeypatch, cited_row_ids=[9], used_row_nos=[],
+                                      unsupported_citations=[9])
+    assert list(raw["value"]["#"]) == [9]
+    assert app.show_evidence_in_table(False, sess)["#"].tolist() == [9]

@@ -1958,7 +1958,7 @@ def ask_followup(history, api_key: str = "", sess=None):
             sess.state["evidence_views"] = {"shown": (c_df, c_note), "all": (df, note),
                                             "shown_nos": shown, "all_nos": used}
             return history, sources_md, _evidence_table(c_df), _note_update(c_note)
-        nos = used or cited
+        nos = used or sorted(set(res.cited_row_ids or []))
         sess.state["evidence_views"] = {"shown": (df, note), "all": (df, note),
                                         "shown_nos": nos, "all_nos": nos}
         return history, sources_md, _evidence_table(df), _note_update(note)
