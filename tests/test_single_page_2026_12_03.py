@@ -174,9 +174,10 @@ def test_the_cap_keeps_the_rows_the_answer_was_built_on(public, monkeypatch):  #
 def test_kpi_suspects_count_movements_only(public):  # noqa: F811
     """صفٌّ غيرُ حركةٍ (الرصيدُ الافتتاحيّ) خالف السلسلة ⇒ لا يدخل «تحتاج نظرتك» ولا يُنقص «المطابق»."""
     app, _visitor = public
-    rows = [{"kind": "opening", "ok": False, "balance": 100, "money": {"amount": None}},
-            {"kind": "txn", "ok": True, "balance": 90, "debit": "10", "money": {"amount": "10"}},
-            {"kind": "txn", "ok": False, "balance": 70, "debit": "15", "money": {"amount": "15"}}]
+    rows = [{"kind": "opening", "ok": False, "balance": 100, "movement": None},
+            {"kind": "txn", "ok": True, "balance": 90, "movement": "-10.00"},
+            {"kind": "txn", "ok": False, "balance": 70, "movement": "-15.00"},
+            {"kind": "txn", "ok": False, "balance": 70, "movement": "0.00"}]   # سطرُ إجماليات: لا حركة
     assert app._n_suspect(rows) == 1
     html = app._kpi_of(rows)
     assert ">2<" in html and ">1<" in html and ">-" not in html

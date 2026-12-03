@@ -1984,7 +1984,7 @@ def ask_followup(history, api_key: str = "", sess=None):
         (sess.state.get("evidence_views") or {}).get("shown", ""))
 
 
-FALLBACK_NOTE = "◽ لم تُستعمل أدواتُ الحساب في هذا الجواب: هذه {n} ذكرها نصُّه أو وُجدت في صفحات البحث، لا صفوفٌ حُسب منها."
+FALLBACK_NOTE = "◽ لم تُستعمل أدواتُ الحساب في هذا الجواب — المعروضُ ({n}) ممّا ذكره نصُّه أو وُجد في صفحات البحث، لا ممّا حُسب منه."
 
 
 def _store_fallback_views(sess, df: pd.DataFrame) -> None:
